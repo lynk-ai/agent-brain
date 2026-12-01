@@ -16,6 +16,8 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `brain.config` | block | agents must be a list of agent brain folders. | Write agents: [<folder>, <folder>], each from the repository's top folder. |
 | `brain.config` | block | known_gaps must be a list of skill or brain names. | Write known_gaps: [<name>, <name>]. |
 | `brain.config` | block | books must map each book source to its list file. | Write books: {<source>: <list file from the repository's top folder>}. |
+| `brain.config` | block | skill_sources must map each source to its repo, commit and path. | Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}. |
+| `brain.config` | block | The skill source <...> needs a repo and a full 40-character commit, and path and list must be text. | Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}. |
 | `brain.format_newer` | block | <...> is format <...>; this brain reads up to format <...>. | Upgrade brain: uv tool install --force 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@<tag>', with the newest tag. |
 | `brain.format_old` | block | brain.yaml is format <...>; this brain reads format <...>. | In this brain: <...>. Then run brain index --replace. |
 | `brain.installed_copy` | block | This is an installed copy of <...>. A change here never reaches its repository. | Clone it: git clone <...>, then run the same command with --project <clone>/<...>, and open a pull request. |
@@ -214,6 +216,7 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.ambiguous` | block | <...> agents match <...>. | Name one by its display name or its brain name. |
 | `load.bad_book` | block | The book <...> is not written <source>:<book id>. | Write it as <source>:<book id>. |
 | `load.bad_path` | block | <...> loads the path <...>, which is not a folder with a SKILL.md. | Fix the path in agent.md. A relative path starts from the repository's top folder. |
+| `load.bad_skill` | block | The skill <...>:<...> is not written <source>:<skill id>. | Write it as <source>:<skill id>, or load a brain by its name. |
 | `load.behind` | block | The checkout is <...> behind its upstream. | Run git -C <...> pull, then brain load <...> --checkout again. |
 | `load.behind` | warn | The checkout is <...> behind its upstream. | Run git -C <...> pull. |
 | `load.book_list_missing` | warn | The book list for <...>, <...>, cannot be read. | Fix books: in <...>'s brain.yaml, or add the file. |
@@ -229,7 +232,12 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.not_in_snapshot` | block | The brain <...> is not on <...> at <...>. | Merge it to the default branch, or pass --checkout. |
 | `load.not_on_team` | block | <...> is not on the team. | Name an agent by its display name, its brain name or a word of its job. |
 | `load.not_provided` | block | <...> loads <...>, which no brain in this repository provides. | Fix the name in agent.md, load the skill by its path, add the brain, or list it under known_gaps in <...>'s brain.yaml. |
+| `load.skill_fetch_failed` | warn | Could not fetch <...> at <...>, so its skills are not loaded: <...> | Check the network and the commit in skill_sources, then load again. |
+| `load.skill_list_missing` | warn | The skill list for <...>, <...>, cannot be read. | Fix list: under <...> in <...>'s brain.yaml, or add the file. |
+| `load.skill_missing` | warn | <...>:<...> is not a skill folder in <...> at <...>, so it is not loaded. | Fix the id in agent.md, or move the pin in skill_sources to a commit that has <...>/<...>/SKILL.md. |
 | `load.skill_name` | warn | <...>'s SKILL.md names <...>, not <...>, its folder. | Load the folder whose name is the skill's name, or fix the SKILL.md name. |
+| `load.skill_source_unknown` | block | <...> loads <...>:<...>, but <...>'s brain.yaml has no skill source <...>. | Add <...> to skill_sources in <...>'s brain.yaml, with its repo and a pinned commit, or fix the source in agent.md. |
+| `load.skill_unlisted` | warn | <...> loads the skill <...>:<...>, which is not in <...>. | Fix the id in agent.md, or add it to <...> when the pinned commit has it. |
 | `load.snapshot_failed` | block | git archive failed: <...> | Run git -C <repo> fetch, or pass --checkout. |
 
 ## Setup

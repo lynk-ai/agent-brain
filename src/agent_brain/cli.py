@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__, adapters, checks, harness, hooks, index, plugin, scaffold, settings, snapshot, team
 from . import load as loading
+from . import skills as outside_skills
 from .brain import find, find_all, require_writable
 from .output import BLOCK, WARN, BrainError, Finding, Result, render_json, render_text
 from .records import KINDS, LANES_REF, load
@@ -538,11 +539,19 @@ def cmd_load(args) -> Result:
     chosen = args.harness or member.meta.get("harness") or loading.DEFAULT_HARNESS
     loads = team.loads_of(member.brain, member.meta)
     skills = checked.resolved
-    text = loading.instruction(member.display_name, [s.skill_file for s in skills], loads.books)
+    pinned, _ = team.skill_sources(crew)
+    where_md = str(member.brain.agent_file.resolve().relative_to(repo.resolve()))
+    found, missing = outside_skills.resolve(checked.outside or [], pinned, where_md)
+    warnings += [Finding(f.code, f.file, f.message, f.fix, WARN) for f in missing]
+    lines += [f"  skill: {s.source}:{s.id} at {pinned[s.source].commit[:12]}, from {s.folder}" for s in found]
+    as_plugins = chosen in adapters.PLUGIN_DIRS
+    text = loading.instruction(member.display_name, [s.skill_file for s in skills], loads.books, found, listed=not as_plugins)
     plain = [s.folder for s in skills if s.plugin is None]
-    built = adapters.command(chosen, [s.plugin for s in skills if s.plugin], text, args.harness_args, loading.outside(plain, Path.cwd()))
+    plugin_dirs = [s.plugin for s in skills if s.plugin] + (outside_skills.plugins(found) if as_plugins else [])
+    built = adapters.command(chosen, plugin_dirs, text, args.harness_args, loading.outside(plain, Path.cwd()))
     lines += [f"  harness: {harness.KNOWN.get(chosen, chosen)}", "  command:", f"  {shlex.join(built)}"]
-    value = {"agent": member.row(), "team": crew.name if crew.is_team else None, "snapshot": taken, "harness": chosen, "instruction": text, "command": built}
+    value = {"agent": member.row(), "team": crew.name if crew.is_team else None, "snapshot": taken, "harness": chosen, "instruction": text, "command": built,
+             "skills": [{"source": s.source, "id": s.id, "commit": pinned[s.source].commit, "folder": str(s.folder)} for s in found]}
     if args.dry_run:
         return Result("load", "ok", f"Dry run: {member.display_name} would start in {harness.KNOWN.get(chosen, chosen)}; nothing started.", warnings, lines=lines, value=value)
     if shutil.which(built[0]) is None:

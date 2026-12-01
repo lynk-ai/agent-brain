@@ -170,8 +170,16 @@ def outside(folders: list[Path], here: Path) -> list[Path]:
     return [f for f in folders if not f.is_relative_to(top)]
 
 
-def instruction(display_name: str, skill_files: list[Path], books: tuple[str, ...]) -> str:
+def instruction(display_name: str, skill_files: list[Path], books: tuple[str, ...], outside: list = (), listed: bool = False) -> str:
     # One fixed template. The agent's own SKILL.md holds who it is; this only says which files to read.
     lines = [f"You are {display_name}. Before your first answer, read these skills in this order and follow them:", *(str(p) for p in skill_files)]
+    for source in dict.fromkeys(s.source for s in outside):
+        mine = [s for s in outside if s.source == source]
+        if listed:
+            # A harness with no skill folder for one session gets each skill as its listing would show it.
+            lines.append(f"Your skills from {source}. When a task fits one, read its SKILL.md first and follow it:")
+            lines += [f"- {s.id}: {s.description} ({s.skill_file})" for s in mine]
+        else:
+            lines.append(f"Your skills from {source}: {', '.join(s.id for s in mine)}.")
     lines += [f"Your books from {source}: {', '.join(ids)}." for source, ids in books_by_source(books).items()]
     return "\n".join(lines)
