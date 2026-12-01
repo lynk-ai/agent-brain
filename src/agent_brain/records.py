@@ -121,7 +121,7 @@ AGENT = Kind(
         "data": Field("list", required=False),
         "tools": Field("list", required=False),
         # The agent's own brain loads first, always; these load after it.
-        "skills": Field("list", required=False, fix="List skill names, or paths that start with ./, ../, / or ~."),
+        "skills": Field("list", required=False, fix="List brain or skill names, paths that start with ./, ../, / or ~, or <source>:<skill id> for a skill from a source pinned in skill_sources."),
         "books": Field("list", required=False, fix="List books as <source>:<book id>."),
         "decider": Field("line"),
         "roles": Field("any", required=False),

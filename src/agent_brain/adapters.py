@@ -5,6 +5,8 @@ from .output import BrainError, Finding
 
 # Cursor's cursor-agent has --plugin-dir and no system prompt flag; its adapter comes later.
 ADAPTERS = ("claude", "codex")
+# The harnesses that take a plugin folder for one session; the others get skills from a pinned source in the instruction.
+PLUGIN_DIRS = ("claude",)
 
 
 def command(harness: str, plugin_dirs: list[Path], instruction: str, extra: list[str], add_dirs: list[Path] = ()) -> list[str]:

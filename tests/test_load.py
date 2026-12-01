@@ -298,3 +298,103 @@ def test_grokbot_is_a_valid_agent_md_harness_with_no_load_adapter(crew, repo, ca
     assert code == 2 and "[load.no_adapter]" in out and "Fix: Pass --harness claude or --harness codex." in out
     code, out = dry(capsys, crew, "wes", "--harness", "codex", "--json")
     assert code == 0 and json.loads(out)["value"]["command"][0] == "codex"
+
+
+@pytest.fixture
+def library(tmp_path_factory, monkeypatch):
+    # A skill source in its own repository, pinned by commit; the cache is the test's own.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("cache")))
+    source = tmp_path_factory.mktemp("library")
+    git(source, "init", "-q")
+    for sid, words in (("alpha", "Plans alpha work. Use when alpha comes up."), ("beta", "Reviews beta work.")):
+        folder = source / "library-skills" / sid
+        (folder / "references").mkdir(parents=True)
+        (folder / "SKILL.md").write_text(f"---\nname: {sid}\ndescription: {words}\n---\nRead references/one.md.\n")
+        (folder / "references" / "one.md").write_text(f"{sid} reference\n")
+    git(source, "add", ".")
+    git(source, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "skills")
+    return source, subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def pin(crew, source, commit, extra=""):
+    set_team_config(crew, f"skill_sources:\n  lib:\n    repo: {source}\n    commit: {commit}\n    path: library-skills\n{extra}")
+
+
+def test_a_pinned_skill_loads_in_claude_code_as_a_plugin_with_only_the_named_skills(crew, repo, capsys, library):
+    source, commit = library
+    pin(crew, source, commit)
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    assert checks.blocking(checks.run(find(crew.root))) == []
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and data["findings"] == []
+    built = data["value"]["command"]
+    dirs = [Path(built[i + 1]) for i, arg in enumerate(built) if arg == "--plugin-dir"]
+    plug = next(d for d in dirs if (d / ".claude-plugin" / "plugin.json").is_file() and json.loads((d / ".claude-plugin" / "plugin.json").read_text())["name"] == "lib")
+    assert sorted(p.name for p in (plug / "skills").iterdir()) == ["alpha"]
+    assert (plug / "skills" / "alpha" / "references" / "one.md").read_text() == "alpha reference\n"
+    assert "Your skills from lib: alpha." in data["value"]["instruction"]
+    [skill] = data["value"]["skills"]
+    assert skill["commit"] == commit and Path(skill["folder"]).name == "alpha"
+    # The cache is read-only: an agent cannot change the pinned skill it reads.
+    with pytest.raises(PermissionError):
+        (Path(skill["folder"]) / "SKILL.md").write_text("changed")
+
+
+def test_a_pinned_skill_loads_in_codex_through_the_instruction_with_its_path(crew, repo, capsys, library):
+    source, commit = library
+    pin(crew, source, commit)
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:beta"], harness="codex")
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and data["findings"] == []
+    lines = data["value"]["instruction"].splitlines()
+    start = lines.index("Your skills from lib. When a task fits one, read its SKILL.md first and follow it:")
+    alpha, beta = lines[start + 1:start + 3]
+    assert alpha.startswith("- alpha: Plans alpha work. Use when alpha comes up. (") and alpha.endswith("/alpha/SKILL.md)")
+    assert Path(alpha.rsplit("(", 1)[1][:-1]).is_file()
+    assert beta.startswith("- beta: Reviews beta work. (")
+    assert "--plugin-dir" not in data["value"]["command"]
+
+
+def test_the_pin_holds_when_the_source_moves_on(crew, repo, capsys, library):
+    source, commit = library
+    pin(crew, source, commit)
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    (source / "library-skills" / "alpha" / "SKILL.md").write_text("---\nname: alpha\ndescription: Newer.\n---\nNewer.\n")
+    git(source, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "newer")
+    _, out = dry(capsys, crew, "wes", "--json", "--harness", "codex")
+    assert "- alpha: Plans alpha work." in json.loads(out)["value"]["instruction"]
+
+
+def test_a_missing_pinned_skill_warns_in_load_and_an_unlisted_one_warns_in_check(crew, repo, capsys, library):
+    source, commit = library
+    (repo / "tools").mkdir()
+    (repo / "tools" / "lib-skills.txt").write_text("# skill ids\nalpha\n")
+    pin(crew, source, commit, "    list: tools/lib-skills.txt\n")
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:gone"])
+    findings = checks.run(find(crew.root))
+    assert checks.blocking(findings) == []
+    assert [f.code for f in findings if f.code.startswith("load.")] == ["load.skill_unlisted"]
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_unlisted", "load.skill_missing"]
+    assert [s["id"] for s in data["value"]["skills"]] == ["alpha"]
+
+
+def test_an_unknown_skill_source_and_a_bad_pin_block_check(crew, repo, library):
+    source, _ = library
+    set_agent(repo, "writer", skills=["acme-support", "nowhere:alpha"])
+    assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["load.skill_source_unknown"]
+    pin(crew, source, "main")
+    set_agent(repo, "writer", skills=["acme-support"])
+    assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["brain.config"]
+
+
+def test_a_source_that_cannot_be_fetched_warns_and_loads_the_rest(crew, repo, capsys, library, tmp_path):
+    pin(crew, tmp_path / "no-such-repo", "ab" * 20)
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
+    assert data["value"]["skills"] == []
