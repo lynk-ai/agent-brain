@@ -123,6 +123,8 @@ AGENT = Kind(
         # The agent's own brain loads first, always; these load after it.
         "skills": Field("list", required=False, fix="List brain or skill names, paths that start with ./, ../, / or ~, or <source>:<skill id> for a skill from a source pinned in skill_sources."),
         "books": Field("list", required=False, fix="List books as <source>:<book id>."),
+        # MCP server ids brain load turns on for this agent's session only; each is defined on the machine, not here.
+        "mcp": Field("list", required=False, fix="List MCP server ids, such as elevenlabs."),
         "decider": Field("line"),
         "roles": Field("any", required=False),
         "enforce_in_harness": Field("list", required=False),

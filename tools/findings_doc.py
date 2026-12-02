@@ -16,7 +16,7 @@ GROUPS = [
     ("record", "Records"), ("agent", "Records"), ("link", "Links"), ("feedback", "Feedback"), ("rule", "Rules, procedures and status"),
     ("procedure", "Rules, procedures and status"), ("status", "Rules, procedures and status"), ("new", "Rules, procedures and status"),
     ("skill", "Skill and text"), ("core", "Skill and text"), ("data", "Skill and text"), ("team", "Team"), ("lanes", "Lanes"),
-    ("routine", "Team routines"), ("intake", "Intake"), ("load", "Load"), ("init", "Setup"), ("install", "Setup"), ("hooks", "Setup"), ("plugin", "Setup"),
+    ("routine", "Team routines"), ("intake", "Intake"), ("load", "Load"), ("mcp", "Load"), ("init", "Setup"), ("install", "Setup"), ("hooks", "Setup"), ("plugin", "Setup"),
 ]
 ORDER = list(dict.fromkeys(title for _, title in GROUPS))
 

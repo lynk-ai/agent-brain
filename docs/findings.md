@@ -215,6 +215,7 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 |---|---|---|---|
 | `load.ambiguous` | block | <...> agents match <...>. | Name one by its display name or its brain name. |
 | `load.bad_book` | block | The book <...> is not written <source>:<book id>. | Write it as <source>:<book id>. |
+| `load.bad_mcp` | block | The MCP server <...> is not a server id. | Write a short id in lowercase letters, digits, - and _, such as elevenlabs. Never a command, a path or a key. |
 | `load.bad_path` | block | <...> loads the path <...>, which is not a folder with a SKILL.md. | Fix the path in agent.md. A relative path starts from the repository's top folder. |
 | `load.bad_skill` | block | The skill <...>:<...> is not written <source>:<skill id>. | Write it as <source>:<skill id>, or load a brain by its name. |
 | `load.behind` | block | The checkout is <...> behind its upstream. | Run git -C <...> pull, then brain load <...> --checkout again. |
@@ -222,6 +223,10 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.book_list_missing` | warn | The book list for <...>, <...>, cannot be read. | Fix books: in <...>'s brain.yaml, or add the file. |
 | `load.book_unlisted` | warn | <...> loads the book <...>, which is not in <...>. | Fix the id in agent.md, or add it to <...>. |
 | `load.known_gap` | warn | <...> loads <...>, a known gap in <...>'s brain.yaml: no brain provides it yet. | Add its brain when it exists, then remove it from known_gaps. |
+| `load.mcp_global` | warn | <...> is in <...> too, so this session gets it although the agent does not list it. | Remove <...> from <...> once every agent that needs it lists it in mcp:. |
+| `load.mcp_missing` | warn | No MCP server definitions on this machine, so the session starts without <...>. | Define [<...>] in <...>. |
+| `load.mcp_needs` | warn | The MCP server <...> needs <...>, which is not set on this machine, so the session starts without it. | Set it, or fix needs in its definition. |
+| `load.mcp_unknown` | block | <...> turns on the MCP server <...>, which <...> does not define. | Fix the id in agent.md, or define [<...>] in <...>. |
 | `load.no_adapter` | block | brain load has no adapter for <...> yet. | Pass --harness <...>. |
 | `load.no_agent` | block | Name the agent to load. | Pass its display name, its brain name or a word of its job. |
 | `load.no_book_list` | warn | No book list for <...>, so its book ids are not checked. | Name its list file: books: {<...>: <file from the repository's top folder>}. |
@@ -239,6 +244,8 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.skill_source_unknown` | block | <...> loads <...>:<...>, but <...>'s brain.yaml has no skill source <...>. | Add <...> to skill_sources in <...>'s brain.yaml, with its repo and a pinned commit, or fix the source in agent.md. |
 | `load.skill_unlisted` | warn | <...> loads the skill <...>:<...>, which is not in <...>. | Fix the id in agent.md, or add it to <...> when the pinned commit has it. |
 | `load.snapshot_failed` | block | git archive failed: <...> | Run git -C <repo> fetch, or pass --checkout. |
+| `mcp.bad_definition` | warn | The MCP server <...> is not a valid definition, so no session gets it. | Give it url = <https URL>, or command = <path> with args = [...]; optional enabled_tools, startup_timeout_sec and needs. No keys or tokens in this file. |
+| `mcp.unreadable` | warn | The MCP server definitions cannot be read: <...>. | Fix the file: one [<server id>] table per server. |
 
 ## Setup
 
