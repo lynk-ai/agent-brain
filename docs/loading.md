@@ -65,7 +65,7 @@ Each time, it:
 
 1. **Fetches** the repository, and takes a snapshot of the remote's default branch: the remote's `HEAD`, else `main` or `master`. The fetch changes no working file and no branch.
 2. **Finds the agent** by its display name, then its brain name, then a word of its job. For one agent brain with no team, leave out the name.
-3. **Starts the harness** with the agent's own brain first, then each skill in agent.md's `skills`, including skills from another repository pinned to one commit (fetched once, read-only), then one line per book source in its `books`. It prints the commit the session runs.
+3. **Starts the harness** with the agent's own brain first, then each skill in agent.md's `skills`, including skills from another repository pinned to one commit (fetched once, read-only), then one line per book source in its `books`, and turns on only the MCP servers in its `mcp`, for that session (see [MCP servers for one agent](reference.md#mcp-servers-for-one-agent)). It prints the commit the session runs.
 
 | Option | Effect |
 |---|---|

@@ -398,3 +398,92 @@ def test_a_source_that_cannot_be_fetched_warns_and_loads_the_rest(crew, repo, ca
     data = json.loads(out)
     assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
     assert data["value"]["skills"] == []
+
+
+ELEVENLABS = 'url = "https://api.elevenlabs.io/v1/mcp-creative"'
+
+
+@pytest.fixture
+def machine(monkeypatch, tmp_path_factory):
+    # The MCP definitions sit next to the test's settings file; the global harness configs are the test's own.
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    from agent_brain import mcp
+
+    def define(text: str) -> Path:
+        mcp.path().parent.mkdir(parents=True, exist_ok=True)
+        mcp.path().write_text(text)
+        return mcp.path()
+
+    return define
+
+
+def test_codex_gets_only_the_listed_servers_for_one_session(crew, repo, capsys, machine):
+    machine(f"[elevenlabs]\n{ELEVENLABS}\nenabled_tools = [\"text_to_speech\"]\nstartup_timeout_sec = 60\n\n[search]\ncommand = \"/opt/search-mcp\"\nargs = [\"--quiet\"]\n")
+    set_agent(repo, "writer", harness="codex", mcp=["elevenlabs"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and data["findings"] == [] and data["value"]["mcp"] == ["elevenlabs"]
+    assert data["value"]["command"][1:3] == ["-c", 'mcp_servers.elevenlabs={url = "https://api.elevenlabs.io/v1/mcp-creative", enabled_tools = ["text_to_speech"], startup_timeout_sec = 60}']
+    code, out = dry(capsys, crew, "rey", "--harness", "codex", "--json")
+    data = json.loads(out)
+    assert data["value"]["mcp"] == [] and not any("mcp_servers" in arg for arg in data["value"]["command"])
+
+
+def test_claude_code_gets_the_listed_servers_as_mcp_config(crew, repo, capsys, machine):
+    machine(f"[elevenlabs]\n{ELEVENLABS}\n\n[search]\ncommand = \"/opt/search-mcp\"\nargs = [\"--quiet\"]\n")
+    set_agent(repo, "writer", mcp=["elevenlabs", "search"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    built = json.loads(out)["value"]["command"]
+    config = json.loads(built[built.index("--mcp-config") + 1])
+    assert config == {"mcpServers": {"elevenlabs": {"type": "http", "url": "https://api.elevenlabs.io/v1/mcp-creative"}, "search": {"type": "stdio", "command": "/opt/search-mcp", "args": ["--quiet"]}}}
+    assert "--strict-mcp-config" not in built
+    code, out = dry(capsys, crew, "rey", "--json")
+    assert "--mcp-config" not in json.loads(out)["value"]["command"]
+
+
+def test_a_server_with_no_definition_or_key_warns_and_the_session_still_starts(crew, repo, capsys, machine, monkeypatch):
+    set_agent(repo, "writer", harness="codex", mcp=["elevenlabs"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.mcp_missing"] and data["value"]["mcp"] == []
+    monkeypatch.delenv("BRAIN_TEST_KEY", raising=False)
+    machine(f'[elevenlabs]\ncommand = "/opt/el.sh"\nneeds = ["$BRAIN_TEST_KEY", "~/no-such-key"]\n')
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.mcp_needs"] and data["value"]["mcp"] == []
+    assert "$BRAIN_TEST_KEY, ~/no-such-key" in data["findings"][0]["message"]
+
+
+def test_check_blocks_a_bad_id_and_an_unknown_one_only_where_definitions_exist(crew, repo, machine):
+    set_agent(repo, "writer", mcp=["elevenlabs", "uvx elevenlabs-mcp"])
+    codes = [f.code for f in checks.blocking(checks.run(find(crew.root)))]
+    assert codes == ["load.bad_mcp"]
+    set_agent(repo, "writer", mcp=["elevenlabs"])
+    assert checks.blocking(checks.run(find(crew.root))) == []
+    machine('[search]\ncommand = "/opt/search-mcp"\n')
+    assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["load.mcp_unknown"]
+
+
+def test_a_bad_definition_warns_and_no_session_gets_it(crew, repo, capsys, machine):
+    machine(f'[elevenlabs]\n{ELEVENLABS}\nenv = {{ELEVENLABS_API_KEY = "x"}}\n')
+    set_agent(repo, "writer", harness="codex", mcp=["elevenlabs"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 0 and data["value"]["mcp"] == [] and "mcp.bad_definition" in [f["code"] for f in data["findings"]]
+    assert '"x"' not in out
+
+
+def test_a_server_in_the_global_codex_config_warns_for_an_agent_that_does_not_list_it(crew, repo, capsys, machine, tmp_path_factory):
+    machine(f"[elevenlabs]\n{ELEVENLABS}\n")
+    import os
+    codex_home = Path(os.environ["CODEX_HOME"])
+    codex_home.mkdir(parents=True)
+    (codex_home / "config.toml").write_text(f"[mcp_servers.elevenlabs]\n{ELEVENLABS}\n")
+    set_agent(repo, "writer", harness="codex", mcp=["elevenlabs"])
+    code, out = dry(capsys, crew, "rey", "--harness", "codex", "--json")
+    assert [f["code"] for f in json.loads(out)["findings"]] == ["load.mcp_global"]
+    code, out = dry(capsys, crew, "wes", "--json")
+    assert json.loads(out)["findings"] == []
+    assert (codex_home / "config.toml").read_text() == f"[mcp_servers.elevenlabs]\n{ELEVENLABS}\n"

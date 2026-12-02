@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import __version__, adapters, checks, harness, hooks, index, plugin, scaffold, settings, snapshot, team
+from . import __version__, adapters, checks, harness, hooks, index, mcp, plugin, scaffold, settings, snapshot, team
 from . import load as loading
 from . import skills as outside_skills
 from .brain import find, find_all, require_writable
@@ -548,10 +548,16 @@ def cmd_load(args) -> Result:
     text = loading.instruction(member.display_name, [s.skill_file for s in skills], loads.books, found, listed=not as_plugins)
     plain = [s.folder for s in skills if s.plugin is None]
     plugin_dirs = [s.plugin for s in skills if s.plugin] + (outside_skills.plugins(found) if as_plugins else [])
-    built = adapters.command(chosen, plugin_dirs, text, args.harness_args, loading.outside(plain, Path.cwd()))
+    ids = [sid for sid in loads.mcp if isinstance(sid, str) and mcp.ID.fullmatch(sid)]
+    known, problems = mcp.definitions()
+    servers, absent = mcp.resolve(ids, known, where_md)
+    warnings += [*problems, *absent, *mcp.leaks(chosen, ids, known, where_md)]
+    lines += [f"  mcp server: {s.id}, for this session only" for s in servers]
+    built = adapters.command(chosen, plugin_dirs, text, args.harness_args, loading.outside(plain, Path.cwd()), servers)
     lines += [f"  harness: {harness.KNOWN.get(chosen, chosen)}", "  command:", f"  {shlex.join(built)}"]
     value = {"agent": member.row(), "team": crew.name if crew.is_team else None, "snapshot": taken, "harness": chosen, "instruction": text, "command": built,
-             "skills": [{"source": s.source, "id": s.id, "commit": pinned[s.source].commit, "folder": str(s.folder)} for s in found]}
+             "skills": [{"source": s.source, "id": s.id, "commit": pinned[s.source].commit, "folder": str(s.folder)} for s in found],
+             "mcp": [s.id for s in servers]}
     if args.dry_run:
         return Result("load", "ok", f"Dry run: {member.display_name} would start in {harness.KNOWN.get(chosen, chosen)}; nothing started.", warnings, lines=lines, value=value)
     if shutil.which(built[0]) is None:

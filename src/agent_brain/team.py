@@ -4,6 +4,7 @@ from pathlib import Path
 
 import yaml
 
+from . import mcp
 from .brain import CONFIG_FILE, Brain, find_all, load_config
 from .output import BrainError, Finding
 from .records import LANES_FILE, Records, load
@@ -502,6 +503,7 @@ class Loads:
     brain: str
     skills: tuple[str, ...]
     books: tuple[str, ...]
+    mcp: tuple[str, ...] = ()
 
     @property
     def brains(self) -> list[str]:
@@ -515,7 +517,7 @@ class Loads:
 
 
 def loads_of(agent: Brain, meta: dict) -> Loads:
-    return Loads(agent.name, tuple(str(s) for s in names_in(meta.get("skills"))), tuple(str(b) for b in names_in(meta.get("books"))))
+    return Loads(agent.name, tuple(str(s) for s in names_in(meta.get("skills"))), tuple(str(b) for b in names_in(meta.get("books"))), tuple(names_in(meta.get("mcp"))))
 
 
 def names_in(value) -> list:
@@ -674,6 +676,10 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
             findings.append(Finding("load.book_list_missing", where, f"The book list for {source}, {sources[source]}, cannot be read.", f"Fix books: in {team.name}'s brain.yaml, or add the file.", "warn"))
         elif bid not in lists[source]:
             findings.append(Finding("load.book_unlisted", where, f"{agent.name} loads the book {entry}, which is not in {sources[source]}.", f"Fix the id in agent.md, or add it to {sources[source]}.", "warn"))
+    if loads.mcp:
+        if "mcp" not in lists:
+            lists["mcp"] = mcp.definitions()[0]
+        findings += mcp.check_ids(list(loads.mcp), lists["mcp"], agent.name, where)
     return LoadCheck(findings, resolved, list(dict.fromkeys(unchecked)), outside)
 
 

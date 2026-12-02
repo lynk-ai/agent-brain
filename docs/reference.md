@@ -304,6 +304,7 @@ Front matter, then a `## Voice` section.
 | `data`, `tools` | | The data and tools it may use. |
 | `skills` | | Skills it loads after its own brain: a brain's name, a path to a skill folder starting with `./`, `../`, `/` or `~`, or `<source>:<skill id>` for a skill from a source in `skill_sources`. A relative path starts at the repository's top. |
 | `books` | | Books it reads, as `<source>:<book id>`. |
+| `mcp` | | MCP server ids `brain load` turns on for its sessions only, such as `[elevenlabs]`. Each id is defined on the machine, never in the brain. See [MCP servers for one agent](#mcp-servers-for-one-agent). |
 | `harness` | | The harness `brain load` starts: `claude`, `codex`, `cursor` or `grokbot`. Default `claude`. |
 | `decider` | yes | The role that approves changes to the brain and settles conflicts. |
 | `roles` | | Roles it hands off to or consults. |
@@ -355,6 +356,7 @@ A team brain holds feedback (each with `intake_of`), policies (a rule's fields, 
 5. **Start the harness** with one instruction: "You are <display name>. Before your first answer, read these skills in this order and follow them:", the full path of each SKILL.md, then one line per pinned skill source, then one line per book source: "Your books from <source>: <ids>."
    - Claude Code: `claude --plugin-dir <brain folder>` for each brain, `--plugin-dir <plugin folder>` for each pinned skill source, `--add-dir <folder>` for each plain skill folder outside the git repository of the folder you run it in, and `--append-system-prompt "<instruction>"`.
    - Codex: `codex -c developer_instructions="<instruction>"`. Codex has no plugin flag for one session, so the SKILL.md paths do the loading. Each pinned skill is a line of the instruction with its description and the full path of its SKILL.md, as a skill listing would show it.
+   - Each server in agent.md's `mcp`: Claude Code gets `--mcp-config '{"mcpServers": {...}}'`; Codex gets `-c mcp_servers.<id>={...}`. See [MCP servers for one agent](#mcp-servers-for-one-agent).
    - Cursor and Grok Bot have no load adapter: pass `--harness claude` or `--harness codex`, or it exits 2 with `load.no_adapter`.
 
 ### Skills from a pinned source
@@ -376,6 +378,33 @@ An agent.md then loads `elevenlabs/skills:text-to-speech` in `skills`. `brain lo
 - Codex: each skill is a line of the instruction, with its description and its SKILL.md's full path. Codex has no skill folder for one session, so nothing is installed in its user folder and no other session sees them.
 
 A skill that is not at the pinned commit warns (`load.skill_missing`) and the rest load. A source that cannot be fetched warns (`load.skill_fetch_failed`). `brain check` checks offline that each source is in `skill_sources` (`load.skill_source_unknown`) and, with a `list`, that each id is in it (`load.skill_unlisted`). To move a pin, change the commit, and the list with it, in one pull request.
+
+### MCP servers for one agent
+
+An agent.md names the MCP servers its sessions get, by id only: `mcp: [elevenlabs]`. How to start each server is defined on the machine, in `~/.config/brain/mcp.toml` (next to the settings file, so `$XDG_CONFIG_HOME` and `BRAIN_CONFIG` move it too), one table per server:
+
+```toml
+[elevenlabs]                                   # a remote server; its OAuth login stays with the harness
+url = "https://api.elevenlabs.io/v1/mcp-creative"
+enabled_tools = ["text_to_speech"]             # optional, Codex only: the tools the session sees
+startup_timeout_sec = 60                       # optional, Codex only
+
+[search]                                       # a local server
+command = "/Users/me/.config/search/search-mcp.sh"
+args = ["--quiet"]
+needs = ["$SEARCH_API_KEY", "~/.config/search/api_key"]   # optional: an env var or a file that must exist
+```
+
+A definition holds no key, token, env value or header: a key stays in the keychain, an env var or a file a launcher reads, named in `needs`. Any other field makes the definition invalid (`mcp.bad_definition`), and no session gets it.
+
+`brain load` adds only the agent's servers, for that session only, and writes no file:
+
+- Claude Code: `--mcp-config '{"mcpServers": {...}}'`, without `--strict-mcp-config`, so the servers the person set up themselves stay. Claude Code has no list of the tools a server shows, so `enabled_tools` does not apply: the session sees all of the server's tools.
+- Codex: `-c mcp_servers.<id>={...}` per server. A remote server's OAuth login is kept per server name and URL, so a definition with the same name and URL as a login made before reuses it.
+
+A server with no definition on the machine warns (`load.mcp_missing`), one whose `needs` are not set warns (`load.mcp_needs`), and the session starts without it. A server that the harness's global config also defines, for an agent that does not list it, warns (`load.mcp_global`): every session of that harness gets it, and only removing it from the global config stops that. `brain` reads the global configs and never writes them.
+
+`brain check` blocks an id that is not a short lowercase id (`load.bad_mcp`) and, on a machine with `mcp.toml`, an id it does not define (`load.mcp_unknown`). With no `mcp.toml`, as in CI, it checks only the ids' form.
 
 ### Snapshots
 
@@ -426,7 +455,7 @@ In a team brain it also blocks:
 - a `lanes.md` owner not on the roster, and the same work twice;
 - a routine whose owner is not on the roster or whose procedure does not resolve;
 - team feedback whose `intake_of` does not resolve to an agent's record that points here;
-- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, and a `<source>:<skill id>` whose source is not in `skill_sources`; in its `books`: one not written `<source>:<id>`.
+- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, and a `<source>:<skill id>` whose source is not in `skill_sources`; in its `books`: one not written `<source>:<id>`; in its `mcp`: an id that is not a server id, or that the machine's `mcp.toml` does not define.
 
 In an agent brain on a team, it blocks a routine, a `lane`, a team that is not in the repository or does not list the agent, and a `brain:` pointer outside the team.
 
