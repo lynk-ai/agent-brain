@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -429,6 +430,19 @@ def test_codex_gets_only_the_listed_servers_for_one_session(crew, repo, capsys, 
     code, out = dry(capsys, crew, "rey", "--harness", "codex", "--json")
     data = json.loads(out)
     assert data["value"]["mcp"] == [] and not any("mcp_servers" in arg for arg in data["value"]["command"])
+
+
+def test_a_local_server_in_codex_gets_the_agent_name_and_the_harness_runs_as_the_agent(crew, repo, capsys, machine, monkeypatch):
+    machine('[slack]\ncommand = "/opt/brain-slack-mcp"\nargs = ["--channel", "C0TEAM00"]\n')
+    set_agent(repo, "writer", harness="codex", mcp=["slack"])
+    code, out = dry(capsys, crew, "wes", "--json")
+    assert json.loads(out)["value"]["command"][1:3] == ["-c", 'mcp_servers.slack={command = "/opt/brain-slack-mcp", args = ["--channel", "C0TEAM00"], env_vars = ["BRAIN_AGENT"]}']
+    started = []
+    monkeypatch.delenv("BRAIN_AGENT", raising=False)
+    monkeypatch.setattr("agent_brain.cli.shutil.which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr("agent_brain.cli.os.execvp", lambda file, argv: started.append(os.environ.get("BRAIN_AGENT")))
+    run(capsys, "load", "wes", "--no-fetch", "--checkout", "--project", str(crew.root))
+    assert started == ["Wes"]
 
 
 def test_claude_code_gets_the_listed_servers_as_mcp_config(crew, repo, capsys, machine):

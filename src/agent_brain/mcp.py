@@ -11,6 +11,8 @@ from .output import Finding, WARN
 # An agent.md names MCP servers by id only. How to start each one lives on this machine, never in a brain.
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 # No env or header values: a key stays in the keychain, an env var or a file a launcher reads, named in needs.
+# brain load names the agent it starts in this env var, and a local server gets it, to sign what it does.
+AGENT_ENV = "BRAIN_AGENT"
 FIELDS = {"url": str, "command": str, "args": list, "enabled_tools": list, "startup_timeout_sec": int, "needs": list}
 
 
@@ -31,7 +33,8 @@ class Server:
 
     def codex(self) -> str:
         # A -c value is parsed as TOML: a JSON string or list of strings is valid TOML too.
-        parts = [f"url = {json.dumps(self.url)}"] if self.url else [f"command = {json.dumps(self.command)}", f"args = {json.dumps(list(self.args))}"]
+        # Codex passes a local server only the env vars it is told to.
+        parts = [f"url = {json.dumps(self.url)}"] if self.url else [f"command = {json.dumps(self.command)}", f"args = {json.dumps(list(self.args))}", f"env_vars = {json.dumps([AGENT_ENV])}"]
         if self.enabled_tools:
             parts.append(f"enabled_tools = {json.dumps(list(self.enabled_tools))}")
         if self.startup_timeout_sec:

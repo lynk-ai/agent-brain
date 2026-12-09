@@ -1,6 +1,6 @@
 [project]
 name = "agent-brain"
-version = "0.7.0"
+version = "0.8.0"
 description = "Keep an agent's brain, or a team's brain, a skill in git, whole: feedback, rules, procedures, policies and topics, linked and checked."
 readme = "README.md"
 license = "MIT"
@@ -9,6 +9,7 @@ dependencies = ["pyyaml>=6.0"]
 
 [project.scripts]
 brain = "agent_brain.cli:main"
+brain-slack-mcp = "agent_brain.slack_mcp:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

@@ -406,6 +406,20 @@ A server with no definition on the machine warns (`load.mcp_missing`), one whose
 
 `brain check` blocks an id that is not a short lowercase id (`load.bad_mcp`) and, on a machine with `mcp.toml`, an id it does not define (`load.mcp_unknown`). With no `mcp.toml`, as in CI, it checks only the ids' form.
 
+`brain load` sets `BRAIN_AGENT` to the agent's display name for the harness it starts. Claude Code passes it to every local server; Codex gets `env_vars = ["BRAIN_AGENT"]` on each local server, since it passes a local server only the env vars it is told to. A server can sign what it does with it.
+
+#### Post in the team's Slack channel
+
+`brain-slack-mcp`, installed with `brain`, is a local MCP server that lets an agent post in one Slack channel by itself, for a harness with no Slack connector, such as Codex. It has two tools, `post` (a top-level message, which returns its `ts`) and `reply` (in a thread, by `thread_ts`). Neither takes a channel: the machine's definition fixes it. Each post ends with `— <agent>` and shows under the agent's name, from `BRAIN_AGENT`; with no `BRAIN_AGENT` it refuses to post. It runs outside the harness's sandbox, so a sandbox with no network does not stop it.
+
+```toml
+[slack]
+command = "/Users/me/.local/bin/brain-slack-mcp"
+args = ["--channel", "C0123456789"]
+```
+
+The token is a Slack app's bot token (`xoxb-`), in the macOS login keychain under the service `brain-slack` (`--keychain-service` names another), read at each post and never printed. The app needs the bot scopes `chat:write` and `chat:write.customize`, and to be invited to the channel. Store the token with `security add-generic-password -U -a "$USER" -s brain-slack -w`, which asks for it without echoing it. Then add `slack` to the agent's `mcp`.
+
 ### Snapshots
 
 A snapshot is one folder for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/` (or under `$XDG_CACHE_HOME`). Every session on that commit on the machine shares it. It holds every folder with a brain.yaml, each agent's relative skill paths and the team's book and skill lists, from `git archive`: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.

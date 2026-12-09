@@ -7,7 +7,7 @@ This page builds one agent's brain end to end, then turns a correction into a ru
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git.
 
 ```sh
-uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.7.0'
+uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.8.0'
 brain version
 ```
 

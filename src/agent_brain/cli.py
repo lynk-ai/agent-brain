@@ -564,6 +564,8 @@ def cmd_load(args) -> Result:
         raise BrainError(Finding("load.no_harness", built[0], f"{built[0]} is not on the PATH.", f"Install {harness.KNOWN.get(chosen, chosen)}, or pass another --harness."), outcome="error")
     started = Result("load", "ok", f"Starting {member.display_name} in {harness.KNOWN.get(chosen, chosen)}.", warnings, lines=lines[:-2], value=value)
     print(render_json(started) if args.json else render_text(started), file=sys.stderr)
+    # The harness and its local MCP servers know which agent they run as.
+    os.environ[mcp.AGENT_ENV] = member.display_name
     os.execvp(built[0], built)
 
 
