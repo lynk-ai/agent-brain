@@ -31,7 +31,7 @@ You edit `agent.md`, the agent's record. `brain` writes `SKILL.md`, the file the
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git.
 
 ```sh
-uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.7.0'
+uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.8.0'
 brain init support-writer --display-name Mila --path brains/support-writer
 # fill in brains/support-writer/support-writer/agent.md and the description in SKILL.md
 brain index --project brains/support-writer
@@ -57,12 +57,12 @@ The next Claude Code session in this project can use Mila's brain, and checks it
 ## Install and upgrade brain
 
 ```sh
-uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.7.0'
+uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.8.0'
 brain version
 ```
 
 ```text
-ok: brain 0.7.0, Python 3.12.15.
+ok: brain 0.8.0, Python 3.12.15.
 ```
 
 Each release of the `brain` tool is a git tag. To upgrade, run the same command with the new tag and `--force`. A release that changes the file format needs every machine that checks or loads the brain to upgrade together: see [Format and upgrades](docs/reference.md#format-and-upgrades).
