@@ -117,7 +117,7 @@ def sources_of(meta: dict, where: str) -> tuple[dict[str, Source], list[Finding]
         return {}, [Finding("load.bad_skill_source", where, "skill_sources must map each label to an mcp server or a git repository.", fix)]
     found, problems = {}, []
     for name, spec in raw.items():
-        ok = isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][\w.-]*", name) is not None and isinstance(spec, dict)
+        ok = isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][\w./-]*", name) is not None and isinstance(spec, dict)
         if ok and set(spec) == {"mcp"}:
             if isinstance(spec["mcp"], str) and re.fullmatch(r"[A-Za-z0-9][\w-]*", spec["mcp"]):
                 found[name] = Source(name, mcp=spec["mcp"])
