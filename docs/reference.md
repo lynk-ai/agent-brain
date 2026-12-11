@@ -377,7 +377,7 @@ skill_sources:
 - Claude Code: one plugin folder per label, under `~/.cache/brain/skills/plugins/`, with only the named skills, given as `--plugin-dir`. The skills are real skills in the session, such as `elevenlabs:text-to-speech`.
 - Codex: each skill is a line of the instruction, with its description and its SKILL.md's full path. Codex has no skill folder for one session, so nothing is installed in its user folder and no other session sees them.
 
-`brain load` guarantees the setup: when a git skill does not arrive, it starts nothing and exits 2. A source that cannot be fetched is `load.skill_fetch_failed`; a skill that is not at the commit is `load.skill_missing`. So is a label the agent.md does not declare (`load.skill_source_unknown`) or a malformed source (`load.bad_skill_source`), which `brain check` also blocks. To move a commit, change it in the agent.md. A team brain's or brain's brain.yaml no longer holds `skill_sources`: if it does, it is not read, and `brain check` warns (`brain.skill_sources_moved`).
+A git skill that does not arrive warns and the session starts without it, as a skill over MCP whose server is not connected does: a source that cannot be fetched warns `load.skill_fetch_failed`, naming its skills, and a skill that is not at the commit warns `load.skill_missing`. A file error in agent.md is different: a label it does not declare (`load.skill_source_unknown`) or a malformed source (`load.bad_skill_source`) blocks `brain check`, and `brain load` starts nothing and exits 2. To move a commit, change it in the agent.md. A team brain's or brain's brain.yaml no longer holds `skill_sources`: if it does, it is not read, and `brain check` warns (`brain.skill_sources_moved`).
 
 ### MCP servers for one agent
 

@@ -131,7 +131,7 @@ def sources_of(meta: dict, where: str) -> tuple[dict[str, Source], list[Finding]
 
 
 def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: str) -> tuple[list[Outside], list[Served], list[Finding]]:
-    # A git skill that does not arrive is an error: brain load starts nothing rather than a session without it.
+    # A git skill that does not arrive warns, and the session starts without it, as an MCP skill whose server is not connected does.
     found: list[Outside] = []
     served: list[Served] = []
     findings: list[Finding] = []
@@ -147,13 +147,14 @@ def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: st
             folder, error = checkout(source)
             folders[name] = folder
             if folder is None:
-                findings.append(Finding("load.skill_fetch_failed", where, f"Could not fetch {source.repo} at {source.commit[:12]}, so {name}'s skills cannot load: {error}", "Check the network and the commit in the agent's skill_sources, then load again."))
+                ids = ", ".join(f"{name}:{i}" for n, i in wanted if n == name)
+                findings.append(Finding("load.skill_fetch_failed", where, f"Could not fetch {source.repo} at {source.commit[:12]}, so this session starts without {ids}: {error}", "Check the network and the commit in the agent's skill_sources, then load again.", WARN))
         top = folders[name]
         if top is None:
             continue
         skill = (top / source.path / sid).resolve()
         if not (skill / "SKILL.md").is_file():
-            findings.append(Finding("load.skill_missing", where, f"{name}:{sid} is not a skill folder in {source.repo} at {source.commit[:12]}, so it cannot load.", f"Fix the id in agent.md, or move the commit in its skill_sources to one that has {source.path}/{sid}/SKILL.md."))
+            findings.append(Finding("load.skill_missing", where, f"{name}:{sid} is not at {source.path}/{sid}/SKILL.md in {source.repo} at {source.commit[:12]}, so this session starts without it.", f"Fix the id in agent.md, or move the commit in its skill_sources to one that has {source.path}/{sid}/SKILL.md.", WARN))
             continue
         found.append(Outside(name, sid, skill, description_of(skill / "SKILL.md")))
     return found, served, findings

@@ -372,21 +372,25 @@ def test_each_agent_declares_its_own_sources(crew, repo, capsys, library):
     assert [(f.code, f.file.split("/")[1]) for f in blocking] == [("load.skill_source_unknown", "triage")]
 
 
-def test_a_git_skill_missing_at_its_commit_stops_the_load(crew, repo, capsys, library):
+def test_a_git_skill_missing_at_its_commit_warns_and_the_rest_load(crew, repo, capsys, library):
     source, commit = library
     set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:gone"], skill_sources=git_source(source, commit))
     assert checks.blocking(checks.run(find(crew.root))) == []
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
-    assert code == 2 and data["outcome"] == "error" and "nothing started" in data["headline"]
-    assert [f["code"] for f in data["findings"]] == ["load.skill_missing"]
+    assert code == 0 and data["outcome"] == "ok"
+    [finding] = data["findings"]
+    assert finding["code"] == "load.skill_missing" and finding["level"] == "warn" and "lib:gone" in finding["message"] and "starts without it" in finding["message"]
+    assert [s["id"] for s in data["value"]["skills"]] == ["alpha"]
 
 
-def test_a_git_source_that_cannot_be_fetched_stops_the_load(crew, repo, capsys, library, tmp_path):
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=git_source(tmp_path / "no-such-repo", "ab" * 20))
+def test_a_git_source_that_cannot_be_fetched_warns_and_the_session_starts(crew, repo, capsys, library, tmp_path):
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:beta"], skill_sources=git_source(tmp_path / "no-such-repo", "ab" * 20))
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
-    assert code == 2 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
+    assert "starts without lib:alpha, lib:beta" in data["findings"][0]["message"]
+    assert data["value"]["skills"] == [] and "acme-support" in data["value"]["instruction"]
 
 
 def test_an_unknown_label_and_a_bad_source_block_check_and_stop_the_load(crew, repo, capsys, library):

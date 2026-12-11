@@ -542,11 +542,11 @@ def cmd_load(args) -> Result:
     where_md = str(member.brain.agent_file.resolve().relative_to(repo.resolve()))
     pinned, _ = outside_skills.sources_of(member.meta, where_md)
     found, served, missing = outside_skills.resolve(checked.outside or [], pinned, where_md)
-    stops = ("load.bad_skill", "load.bad_skill_source", "load.skill_source_unknown")
-    missing += [f for f in checked.findings if f.code in stops]
-    if missing:
-        # brain load guarantees the setup: a named skill that cannot arrive starts no session.
-        return Result("load", "error", f"{member.display_name}'s skills did not all arrive, so nothing started.", [*(w for w in warnings if w.code not in stops), *missing], lines=lines)
+    # A skill that did not arrive warns and the session starts; a file error in agent.md starts nothing.
+    warnings += missing
+    stops = [f for f in checked.findings if f.code in ("load.bad_skill", "load.bad_skill_source", "load.skill_source_unknown")]
+    if stops:
+        return Result("load", "error", f"{member.display_name}'s agent.md names skills it declares no valid source for, so nothing started.", [*(w for w in warnings if w.code not in {f.code for f in stops}), *stops], lines=lines)
     lines += [f"  skill: {s.source}:{s.id} at {pinned[s.source].commit[:12]}, from {s.folder}" for s in found]
     lines += [f"  skill: {s.source}:{s.id}, from the MCP server {s.server}" for s in served]
     as_plugins = chosen in adapters.PLUGIN_DIRS

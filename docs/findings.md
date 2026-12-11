@@ -238,8 +238,8 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.not_in_snapshot` | block | The brain <...> is not on <...> at <...>. | Merge it to the default branch, or pass --checkout. |
 | `load.not_on_team` | block | <...> is not on the team. | Name an agent by its display name, its brain name or a word of its job. |
 | `load.not_provided` | block | <...> loads <...>, which no brain in this repository provides. | Fix the name in agent.md, load the skill by its path, add the brain, or list it under known_gaps in <...>'s brain.yaml. |
-| `load.skill_fetch_failed` | block | Could not fetch <...> at <...>, so <...>'s skills cannot load: <...> | Check the network and the commit in the agent's skill_sources, then load again. |
-| `load.skill_missing` | block | <...>:<...> is not a skill folder in <...> at <...>, so it cannot load. | Fix the id in agent.md, or move the commit in its skill_sources to one that has <...>/<...>/SKILL.md. |
+| `load.skill_fetch_failed` | warn | Could not fetch <...> at <...>, so this session starts without <...>: <...> | Check the network and the commit in the agent's skill_sources, then load again. |
+| `load.skill_missing` | warn | <...>:<...> is not at <...>/<...>/SKILL.md in <...> at <...>, so this session starts without it. | Fix the id in agent.md, or move the commit in its skill_sources to one that has <...>/<...>/SKILL.md. |
 | `load.skill_name` | warn | <...>'s SKILL.md names <...>, not <...>, its folder. | Load the folder whose name is the skill's name, or fix the SKILL.md name. |
 | `load.skill_server_not_connected` | warn | No MCP server <...> is connected in <...> or in the agent's mcp:, so this session cannot read <...>. | Connect the MCP server <...> on this machine under that name, or define it in <...> and list it in the agent's mcp:. |
 | `load.skill_source_unknown` | block | <...> loads <...>:<...>, but its agent.md declares no skill source <...>. | Add <...> to skill_sources in agent.md, as mcp: <server id> or git: <repository> with its commit, or fix the label. |
