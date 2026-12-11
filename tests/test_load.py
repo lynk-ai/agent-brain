@@ -530,3 +530,11 @@ def test_an_mcp_server_the_agent_turns_on_serves_its_skills(crew, repo, capsys, 
     set_agent(repo, "writer", skills=["acme-support", "shelf:alpha"], skill_sources=SHELF, mcp=["shelf"])
     code, out = dry(capsys, crew, "wes", "--json")
     assert code == 0 and json.loads(out)["findings"] == []
+
+
+def test_a_label_may_hold_a_slash(crew, repo, capsys, library):
+    source, commit = library
+    set_agent(repo, "writer", skills=["acme-support", "vendor/lib:alpha"], skill_sources={"vendor/lib": {"git": str(source), "commit": commit, "path": "library-skills"}})
+    assert checks.blocking(checks.run(find(crew.root))) == []
+    code, out = dry(capsys, crew, "wes", "--json")
+    assert code == 0 and [s["id"] for s in json.loads(out)["value"]["skills"]] == ["alpha"]
