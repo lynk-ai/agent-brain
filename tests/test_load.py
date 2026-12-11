@@ -316,14 +316,13 @@ def library(tmp_path_factory, monkeypatch):
     return source, subprocess.run(["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
 
-def pin(crew, source, commit, extra=""):
-    set_team_config(crew, f"skill_sources:\n  lib:\n    repo: {source}\n    commit: {commit}\n    path: library-skills\n{extra}")
+def git_source(source, commit, path="library-skills"):
+    return {"lib": {"git": str(source), "commit": commit, "path": path}}
 
 
-def test_a_pinned_skill_loads_in_claude_code_as_a_plugin_with_only_the_named_skills(crew, repo, capsys, library):
+def test_a_git_skill_loads_in_claude_code_as_a_plugin_with_only_the_named_skills(crew, repo, capsys, library):
     source, commit = library
-    pin(crew, source, commit)
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=git_source(source, commit))
     assert checks.blocking(checks.run(find(crew.root))) == []
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
@@ -341,10 +340,9 @@ def test_a_pinned_skill_loads_in_claude_code_as_a_plugin_with_only_the_named_ski
         (Path(skill["folder"]) / "SKILL.md").write_text("changed")
 
 
-def test_a_pinned_skill_loads_in_codex_through_the_instruction_with_its_path(crew, repo, capsys, library):
+def test_a_git_skill_loads_in_codex_through_the_instruction_with_its_path(crew, repo, capsys, library):
     source, commit = library
-    pin(crew, source, commit)
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:beta"], harness="codex")
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:beta"], skill_sources=git_source(source, commit), harness="codex")
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
     assert code == 0 and data["findings"] == []
@@ -357,47 +355,58 @@ def test_a_pinned_skill_loads_in_codex_through_the_instruction_with_its_path(cre
     assert "--plugin-dir" not in data["value"]["command"]
 
 
-def test_the_pin_holds_when_the_source_moves_on(crew, repo, capsys, library):
+def test_the_commit_holds_when_the_source_moves_on(crew, repo, capsys, library):
     source, commit = library
-    pin(crew, source, commit)
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=git_source(source, commit))
     (source / "library-skills" / "alpha" / "SKILL.md").write_text("---\nname: alpha\ndescription: Newer.\n---\nNewer.\n")
     git(source, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "newer")
     _, out = dry(capsys, crew, "wes", "--json", "--harness", "codex")
     assert "- alpha: Plans alpha work." in json.loads(out)["value"]["instruction"]
 
 
-def test_a_missing_pinned_skill_warns_in_load_and_an_unlisted_one_warns_in_check(crew, repo, capsys, library):
+def test_each_agent_declares_its_own_sources(crew, repo, capsys, library):
     source, commit = library
-    (repo / "tools").mkdir()
-    (repo / "tools" / "lib-skills.txt").write_text("# skill ids\nalpha\n")
-    pin(crew, source, commit, "    list: tools/lib-skills.txt\n")
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:gone"])
-    findings = checks.run(find(crew.root))
-    assert checks.blocking(findings) == []
-    assert [f.code for f in findings if f.code.startswith("load.")] == ["load.skill_unlisted"]
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=git_source(source, commit))
+    set_agent(repo, "triage", skills=["acme-support", "lib:alpha"])
+    blocking = checks.blocking(checks.run(find(crew.root)))
+    assert [(f.code, f.file.split("/")[1]) for f in blocking] == [("load.skill_source_unknown", "triage")]
+
+
+def test_a_git_skill_missing_at_its_commit_stops_the_load(crew, repo, capsys, library):
+    source, commit = library
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha", "lib:gone"], skill_sources=git_source(source, commit))
+    assert checks.blocking(checks.run(find(crew.root))) == []
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
-    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_unlisted", "load.skill_missing"]
-    assert [s["id"] for s in data["value"]["skills"]] == ["alpha"]
+    assert code == 2 and data["outcome"] == "error" and "nothing started" in data["headline"]
+    assert [f["code"] for f in data["findings"]] == ["load.skill_missing"]
 
 
-def test_an_unknown_skill_source_and_a_bad_pin_block_check(crew, repo, library):
+def test_a_git_source_that_cannot_be_fetched_stops_the_load(crew, repo, capsys, library, tmp_path):
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=git_source(tmp_path / "no-such-repo", "ab" * 20))
+    code, out = dry(capsys, crew, "wes", "--json")
+    data = json.loads(out)
+    assert code == 2 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
+
+
+def test_an_unknown_label_and_a_bad_source_block_check_and_stop_the_load(crew, repo, capsys, library):
     source, _ = library
     set_agent(repo, "writer", skills=["acme-support", "nowhere:alpha"])
     assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["load.skill_source_unknown"]
-    pin(crew, source, "main")
-    set_agent(repo, "writer", skills=["acme-support"])
-    assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["brain.config"]
-
-
-def test_a_source_that_cannot_be_fetched_warns_and_loads_the_rest(crew, repo, capsys, library, tmp_path):
-    pin(crew, tmp_path / "no-such-repo", "ab" * 20)
-    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
     code, out = dry(capsys, crew, "wes", "--json")
-    data = json.loads(out)
-    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_fetch_failed"]
-    assert data["value"]["skills"] == []
+    assert code == 2 and [f["code"] for f in json.loads(out)["findings"]] == ["load.skill_source_unknown"]
+    for bad in ({"lib": {"git": str(source), "commit": "main"}}, {"lib": {"mcp": "shelf", "git": str(source)}}, {"lib": {"url": "https://x"}}, ["lib"]):
+        set_agent(repo, "writer", skills=["acme-support", "lib:alpha"], skill_sources=bad)
+        assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["load.bad_skill_source"], bad
+
+
+def test_a_skill_sources_list_in_brain_yaml_is_not_read_and_warns(crew, repo, library):
+    source, commit = library
+    set_team_config(crew, f"skill_sources:\n  lib:\n    repo: {source}\n    commit: '{commit}'\n")
+    set_agent(repo, "writer", skills=["acme-support", "lib:alpha"])
+    findings = checks.run(find(crew.root))
+    assert "brain.skill_sources_moved" in [f.code for f in findings if f.level == "warn"]
+    assert [f.code for f in checks.blocking(findings)] == ["load.skill_source_unknown"]
 
 
 ELEVENLABS = 'url = "https://api.elevenlabs.io/v1/mcp-creative"'
@@ -489,54 +498,35 @@ def test_a_server_in_the_global_codex_config_warns_for_an_agent_that_does_not_li
     assert (codex_home / "config.toml").read_text() == f"[mcp_servers.elevenlabs]\n{ELEVENLABS}\n"
 
 
-LIBRARY = "https://library.example/mcp/library"
+SHELF = {"shelf": {"mcp": "shelf"}}
 
 
-def serve(crew, repo, extra=""):
-    # A skill library's MCP server serves the skills; its list file records each one's version.
-    (repo / "tools").mkdir(exist_ok=True)
-    (repo / "tools" / "shelf-skills.txt").write_text("# id, version, fingerprint\nalpha 3 s1:abc\nbeta\n")
-    set_team_config(crew, f"skill_sources:\n  shelf:\n    library: {LIBRARY}\n    list: tools/shelf-skills.txt\n{extra}")
-
-
-def test_a_library_skill_loads_from_its_connected_mcp_server_and_nothing_is_fetched(crew, repo, capsys, machine, monkeypatch):
-    serve(crew, repo)
-    set_agent(repo, "writer", skills=["acme-support", "shelf:alpha", "shelf:beta"])
-    (Path.home() / ".claude.json").write_text(json.dumps({"mcpServers": {"shelf": {"type": "http", "url": LIBRARY + "/"}}}))
-    monkeypatch.setattr("agent_brain.skills.checkout", lambda source: pytest.fail("a library source is never fetched"))
+def test_an_mcp_skill_loads_from_its_connected_server_and_nothing_is_fetched(crew, repo, capsys, machine, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(repo / "no-cache"))
+    import os
+    codex_home = Path(os.environ["CODEX_HOME"])
+    codex_home.mkdir(parents=True)
+    (codex_home / "config.toml").write_text('[mcp_servers.shelf]\nurl = "https://shelf.example/mcp"\n')
+    set_agent(repo, "writer", harness="codex", skills=["acme-support", "shelf:alpha", "shelf:beta"], skill_sources=SHELF)
     assert checks.blocking(checks.run(find(crew.root))) == []
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
     assert code == 0 and data["findings"] == []
-    assert data["value"]["skills"] == [{"source": "shelf", "id": "alpha", "library": LIBRARY, "version": "3"}, {"source": "shelf", "id": "beta", "library": LIBRARY, "version": None}]
-    assert "Your skills from shelf, served by its MCP server: alpha, beta." in data["value"]["instruction"]
-    built = data["value"]["command"]
-    plugins = [Path(built[i + 1]) for i, arg in enumerate(built) if arg == "--plugin-dir"]
-    assert not any((d / ".brain-skills.yaml").is_file() for d in plugins)
+    assert "Your skills from the MCP server shelf: alpha, beta. When a task fits one, read its SKILL.md from that server first and follow it." in data["value"]["instruction"]
+    assert data["value"]["skills"] == [{"source": "shelf", "id": "alpha", "mcp": "shelf"}, {"source": "shelf", "id": "beta", "mcp": "shelf"}]
+    assert not (repo / "no-cache").exists()
 
 
-def test_a_library_skill_warns_when_no_server_reaches_its_library(crew, repo, capsys, machine):
-    serve(crew, repo)
-    set_agent(repo, "writer", skills=["acme-support", "shelf:alpha"], harness="codex")
+def test_an_mcp_skill_warns_when_its_server_is_not_connected(crew, repo, capsys, machine):
+    set_agent(repo, "writer", skills=["acme-support", "shelf:alpha"], skill_sources=SHELF)
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
-    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.library_not_connected"]
+    assert code == 0 and [f["code"] for f in data["findings"]] == ["load.skill_server_not_connected"]
     assert "shelf:alpha" in data["findings"][0]["message"]
 
 
-def test_a_library_server_the_agent_turns_on_reaches_its_skills(crew, repo, capsys, machine):
-    serve(crew, repo)
-    machine(f'[shelf]\nurl = "{LIBRARY}"\n')
-    set_agent(repo, "writer", skills=["acme-support", "shelf:alpha"], harness="codex", mcp=["shelf"])
+def test_an_mcp_server_the_agent_turns_on_serves_its_skills(crew, repo, capsys, machine):
+    machine('[shelf]\nurl = "https://shelf.example/mcp"\n')
+    set_agent(repo, "writer", skills=["acme-support", "shelf:alpha"], skill_sources=SHELF, mcp=["shelf"])
     code, out = dry(capsys, crew, "wes", "--json")
     assert code == 0 and json.loads(out)["findings"] == []
-
-
-def test_an_unlisted_library_skill_warns_and_a_bad_library_blocks_check(crew, repo):
-    serve(crew, repo)
-    set_agent(repo, "writer", skills=["acme-support", "shelf:gone"])
-    assert [f.code for f in checks.run(find(crew.root)) if f.code.startswith("load.")] == ["load.skill_unlisted"]
-    set_agent(repo, "writer", skills=["acme-support"])
-    for spec in ("    library: http://library.example/mcp\n", f"    library: {LIBRARY}\n    commit: '{'ab' * 20}'\n"):
-        set_team_config(crew, f"skill_sources:\n  shelf:\n{spec}")
-        assert [f.code for f in checks.blocking(checks.run(find(crew.root)))] == ["brain.config"]

@@ -539,12 +539,16 @@ def cmd_load(args) -> Result:
     chosen = args.harness or member.meta.get("harness") or loading.DEFAULT_HARNESS
     loads = team.loads_of(member.brain, member.meta)
     skills = checked.resolved
-    pinned, _ = team.skill_sources(crew)
     where_md = str(member.brain.agent_file.resolve().relative_to(repo.resolve()))
-    found, served, missing = outside_skills.resolve(checked.outside or [], pinned, where_md, team.skill_versions(crew, repo))
-    warnings += [Finding(f.code, f.file, f.message, f.fix, WARN) for f in missing]
+    pinned, _ = outside_skills.sources_of(member.meta, where_md)
+    found, served, missing = outside_skills.resolve(checked.outside or [], pinned, where_md)
+    stops = ("load.bad_skill", "load.bad_skill_source", "load.skill_source_unknown")
+    missing += [f for f in checked.findings if f.code in stops]
+    if missing:
+        # brain load guarantees the setup: a named skill that cannot arrive starts no session.
+        return Result("load", "error", f"{member.display_name}'s skills did not all arrive, so nothing started.", [*(w for w in warnings if w.code not in stops), *missing], lines=lines)
     lines += [f"  skill: {s.source}:{s.id} at {pinned[s.source].commit[:12]}, from {s.folder}" for s in found]
-    lines += [f"  skill: {s.source}:{s.id}{f' v{s.version}' if s.version else ''}, from the library at {s.library}" for s in served]
+    lines += [f"  skill: {s.source}:{s.id}, from the MCP server {s.server}" for s in served]
     as_plugins = chosen in adapters.PLUGIN_DIRS
     text = loading.instruction(member.display_name, [s.skill_file for s in skills], loads.books, found, listed=not as_plugins, served=served)
     plain = [s.folder for s in skills if s.plugin is None]
@@ -552,13 +556,13 @@ def cmd_load(args) -> Result:
     ids = [sid for sid in loads.mcp if isinstance(sid, str) and mcp.ID.fullmatch(sid)]
     known, problems = mcp.definitions()
     servers, absent = mcp.resolve(ids, known, where_md)
-    warnings += [*problems, *absent, *mcp.leaks(chosen, ids, known, where_md), *mcp.library_reach(chosen, served, servers, where_md)]
+    warnings += [*problems, *absent, *mcp.leaks(chosen, ids, known, where_md), *mcp.skill_servers(chosen, served, servers, where_md)]
     lines += [f"  mcp server: {s.id}, for this session only" for s in servers]
     built = adapters.command(chosen, plugin_dirs, text, args.harness_args, loading.outside(plain, Path.cwd()), servers)
     lines += [f"  harness: {harness.KNOWN.get(chosen, chosen)}", "  command:", f"  {shlex.join(built)}"]
     value = {"agent": member.row(), "team": crew.name if crew.is_team else None, "snapshot": taken, "harness": chosen, "instruction": text, "command": built,
              "skills": [{"source": s.source, "id": s.id, "commit": pinned[s.source].commit, "folder": str(s.folder)} for s in found]
-             + [{"source": s.source, "id": s.id, "library": s.library, "version": s.version} for s in served],
+             + [{"source": s.source, "id": s.id, "mcp": s.server} for s in served],
              "mcp": [s.id for s in servers]}
     if args.dry_run:
         return Result("load", "ok", f"Dry run: {member.display_name} would start in {harness.KNOWN.get(chosen, chosen)}; nothing started.", warnings, lines=lines, value=value)
