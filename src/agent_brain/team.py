@@ -507,7 +507,7 @@ class Loads:
 
     @property
     def brains(self) -> list[str]:
-        # The agent's own brain first, then its skills, each once. A skill from a pinned source is not here: see outside.
+        # The agent's own brain first, then its skills, each once. A <label>:<skill id> skill is not here: see outside.
         return list(dict.fromkeys([self.brain, *(s for s in self.skills if not is_outside(s))]))
 
     @property
@@ -546,7 +546,7 @@ class LoadCheck:
     findings: list[Finding]
     resolved: list[Skill]
     unchecked: list[str]
-    # Each (source, skill id) from a pinned source in skill_sources; brain load fetches them.
+    # Each (label, skill id) from a source the agent's skill_sources declares.
     outside: list[tuple[str, str]] = None
 
 
@@ -577,7 +577,10 @@ def skill_name(skill_file: Path) -> str | None:
 
 
 def team_settings(team: Brain) -> tuple[set[str], dict[str, str], list[Finding]]:
-    _, problems = skill_sources(team)
+    problems = []
+    if "skill_sources" in team.config:
+        # Each agent states where its own skills come from; a brain.yaml's list is not read.
+        problems.append(Finding("brain.skill_sources_moved", f"{team.name}/brain.yaml", "brain.yaml's skill_sources is not read: each agent declares its skill sources in its own agent.md.", "Move each source an agent uses into that agent's agent.md as skill_sources, then remove it from brain.yaml.", "warn"))
     gaps = team.config.get("known_gaps") or []
     if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
         problems.append(Finding("brain.config", f"{team.name}/brain.yaml", "known_gaps must be a list of skill or brain names.", "Write known_gaps: [<name>, <name>]."))
@@ -587,26 +590,6 @@ def team_settings(team: Brain) -> tuple[set[str], dict[str, str], list[Finding]]
         problems.append(Finding("brain.config", f"{team.name}/brain.yaml", "books must map each book source to its list file.", "Write books: {<source>: <list file from the repository's top folder>}."))
         books = {}
     return set(gaps), books, problems
-
-
-def skill_sources(team: Brain) -> tuple[dict, list[Finding]]:
-    from .skills import Source
-
-    raw = team.config.get("skill_sources") or {}
-    where = f"{team.name}/brain.yaml"
-    fix = "Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}."
-    if not isinstance(raw, dict):
-        return {}, [Finding("brain.config", where, "skill_sources must map each source to its repo, commit and path.", fix)]
-    found, problems = {}, []
-    for name, spec in raw.items():
-        ok = isinstance(name, str) and ":" not in name and isinstance(spec, dict)
-        ok = ok and isinstance(spec.get("repo"), str) and isinstance(spec.get("commit"), str) and re.fullmatch(r"[0-9a-f]{40}", spec["commit"]) is not None
-        ok = ok and isinstance(spec.get("path", "."), str) and isinstance(spec.get("list", ""), str)
-        if not ok:
-            problems.append(Finding("brain.config", where, f"The skill source {name!r} needs a repo and a full 40-character commit, and path and list must be text.", fix))
-            continue
-        found[name] = Source(name, spec["repo"], spec["commit"], spec.get("path") or ".", spec.get("list"))
-    return found, problems
 
 
 def book_ids(path: Path) -> set[str] | None:
@@ -621,7 +604,7 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
     # Shared by brain load, where each finding is a warning, and brain check on the team.
     provided = provided if provided is not None else {b.name: b for b in brains_in(repo)}
     lists = lists if lists is not None else {}
-    gaps, sources, _ = team_settings(team)
+    gaps, books, _ = team_settings(team)
     findings: list[Finding] = []
     where = str(agent.agent_file.resolve().relative_to(repo.resolve()))
     loads = loads_of(agent, meta)
@@ -644,38 +627,37 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
             findings.append(Finding("load.known_gap", where, f"{agent.name} loads {name}, a known gap in {team.name}'s brain.yaml: no brain provides it yet.", f"Add its brain when it exists, then remove it from known_gaps.", "warn"))
         else:
             findings.append(Finding("load.not_provided", where, f"{agent.name} loads {name}, which no brain in this repository provides.", f"Fix the name in agent.md, load the skill by its path, add the brain, or list it under known_gaps in {team.name}'s brain.yaml."))
-    pinned, _ = skill_sources(team)
+    from .skills import sources_of
+
+    sources, problems = sources_of(meta, where)
+    declared = meta.get("skill_sources") or {}
+    # A label whose source is malformed is reported once, as load.bad_skill_source; so is a skill_sources that is no map.
+    rejected = set(declared) - set(sources) if isinstance(declared, dict) else None
+    findings += problems
     outside = []
     for source, sid in loads.outside:
         if not source or not sid:
-            findings.append(Finding("load.bad_skill", where, f"The skill {source}:{sid} is not written <source>:<skill id>.", "Write it as <source>:<skill id>, or load a brain by its name."))
-        elif source not in pinned:
-            findings.append(Finding("load.skill_source_unknown", where, f"{agent.name} loads {source}:{sid}, but {team.name}'s brain.yaml has no skill source {source}.", f"Add {source} to skill_sources in {team.name}'s brain.yaml, with its repo and a pinned commit, or fix the source in agent.md."))
+            findings.append(Finding("load.bad_skill", where, f"The skill {source}:{sid} is not written <label>:<skill id>.", "Write it as <label>:<skill id>, or load a brain by its name."))
+        elif rejected is None or source in rejected:
+            continue
+        elif source not in sources:
+            findings.append(Finding("load.skill_source_unknown", where, f"{agent.name} loads {source}:{sid}, but its agent.md declares no skill source {source}.", f"Add {source} to skill_sources in agent.md, as mcp: <server id> or git: <repository> with its commit, or fix the label."))
         else:
-            listed = pinned[source].list
-            if listed:
-                key = f"skills:{source}"
-                if key not in lists:
-                    lists[key] = book_ids(repo / listed)
-                if lists[key] is None:
-                    findings.append(Finding("load.skill_list_missing", where, f"The skill list for {source}, {listed}, cannot be read.", f"Fix list: under {source} in {team.name}'s brain.yaml, or add the file.", "warn"))
-                elif sid not in lists[key]:
-                    findings.append(Finding("load.skill_unlisted", where, f"{agent.name} loads the skill {source}:{sid}, which is not in {listed}.", f"Fix the id in agent.md, or add it to {listed} when the pinned commit has it.", "warn"))
             outside.append((source, sid))
     for entry in loads.books:
         source, _, bid = entry.rpartition(":")
         if not source or not bid:
             findings.append(Finding("load.bad_book", where, f"The book {entry!r} is not written <source>:<book id>.", "Write it as <source>:<book id>."))
             continue
-        if source not in sources:
+        if source not in books:
             unchecked.append(source)
             continue
         if source not in lists:
-            lists[source] = book_ids(repo / sources[source])
+            lists[source] = book_ids(repo / books[source])
         if lists[source] is None:
-            findings.append(Finding("load.book_list_missing", where, f"The book list for {source}, {sources[source]}, cannot be read.", f"Fix books: in {team.name}'s brain.yaml, or add the file.", "warn"))
+            findings.append(Finding("load.book_list_missing", where, f"The book list for {source}, {books[source]}, cannot be read.", f"Fix books: in {team.name}'s brain.yaml, or add the file.", "warn"))
         elif bid not in lists[source]:
-            findings.append(Finding("load.book_unlisted", where, f"{agent.name} loads the book {entry}, which is not in {sources[source]}.", f"Fix the id in agent.md, or add it to {sources[source]}.", "warn"))
+            findings.append(Finding("load.book_unlisted", where, f"{agent.name} loads the book {entry}, which is not in {books[source]}.", f"Fix the id in agent.md, or add it to {books[source]}.", "warn"))
     if loads.mcp:
         if "mcp" not in lists:
             lists["mcp"] = mcp.definitions()[0]

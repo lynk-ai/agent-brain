@@ -12,8 +12,10 @@ import yaml
 from .output import Finding
 from .snapshot import cache_root, extract, lock, remove
 
-# Skills from another repository, pinned to one commit in brain.yaml's skill_sources. brain load fetches a pinned commit
-# once into a read-only cache; a commit never changes, so the cache is never fetched again.
+# Skills from outside the brains, each from a source the agent's own agent.md declares in skill_sources. Two kinds:
+# git: a repository pinned to one commit. brain load fetches it once into a read-only cache; a commit never changes, so
+#      the cache is never fetched again.
+# mcp: an MCP server the session connects to serves the skills. brain load fetches nothing; it names them to the agent.
 MARKER = ".brain-skills.yaml"
 WARN = "warn"
 
@@ -21,10 +23,18 @@ WARN = "warn"
 @dataclass(frozen=True)
 class Source:
     name: str
-    repo: str
-    commit: str
+    repo: str = ""
+    commit: str = ""
     path: str = "."
-    list: str | None = None
+    # The MCP server, by its id, that serves this source's skills; then there is no repo to fetch.
+    mcp: str | None = None
+
+
+@dataclass(frozen=True)
+class Served:
+    source: str
+    id: str
+    server: str
 
 
 @dataclass(frozen=True)
@@ -83,9 +93,7 @@ def checkout(source: Source) -> tuple[Path | None, str]:
 
 
 def repo_url(repo: str) -> str:
-    # owner/name is a GitHub repository; anything else (a URL or a local path) is given to git as it is.
-    if re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and not Path(repo).expanduser().exists():
-        return f"https://github.com/{repo}"
+    # A URL is given to git as it is; a local path is expanded.
     return str(Path(repo).expanduser()) if repo.startswith(("/", "~", "./", "../")) else repo
 
 
@@ -100,28 +108,56 @@ def description_of(skill_file: Path) -> str:
     return " ".join(value.split()) if isinstance(value, str) else ""
 
 
-def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: str) -> tuple[list[Outside], list[Finding]]:
+def sources_of(meta: dict, where: str) -> tuple[dict[str, Source], list[Finding]]:
+    # agent.md's skill_sources: {<label>: {mcp: <server id>}} or {<label>: {git: <repo>, commit: <full commit>, path: <folder>}}.
+    raw = meta.get("skill_sources") or {}
+    fix = ("Write skill_sources: {<label>: {mcp: <MCP server id>}} for skills an MCP server serves, or"
+           " {<label>: {git: <repository URL or path>, commit: '<the full 40-character commit, quoted>', path: <optional folder of the skills>}} to download them.")
+    if not isinstance(raw, dict):
+        return {}, [Finding("load.bad_skill_source", where, "skill_sources must map each label to an mcp server or a git repository.", fix)]
+    found, problems = {}, []
+    for name, spec in raw.items():
+        ok = isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][\w./-]*", name) is not None and isinstance(spec, dict)
+        if ok and set(spec) == {"mcp"}:
+            if isinstance(spec["mcp"], str) and re.fullmatch(r"[A-Za-z0-9][\w-]*", spec["mcp"]):
+                found[name] = Source(name, mcp=spec["mcp"])
+                continue
+        elif ok and "git" in spec and set(spec) <= {"git", "commit", "path"}:
+            if isinstance(spec["git"], str) and spec["git"].strip() and isinstance(spec.get("commit"), str) and re.fullmatch(r"[0-9a-f]{40}", spec["commit"]) and isinstance(spec.get("path", "."), str):
+                found[name] = Source(name, spec["git"], spec["commit"], spec.get("path") or ".")
+                continue
+        problems.append(Finding("load.bad_skill_source", where, f"The skill source {name!r} needs either mcp: <server id>, or git: <repository> with a full 40-character commit (and an optional path), and nothing else.", fix))
+    return found, problems
+
+
+def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: str) -> tuple[list[Outside], list[Served], list[Finding]]:
+    # A git skill that does not arrive warns, and the session starts without it, as an MCP skill whose server is not connected does.
     found: list[Outside] = []
+    served: list[Served] = []
     findings: list[Finding] = []
     folders: dict[str, Path | None] = {}
     for name, sid in wanted:
         source = sources.get(name)
         if source is None:
             continue
+        if source.mcp:
+            served.append(Served(name, sid, source.mcp))
+            continue
         if name not in folders:
             folder, error = checkout(source)
             folders[name] = folder
             if folder is None:
-                findings.append(Finding("load.skill_fetch_failed", where, f"Could not fetch {source.repo} at {source.commit[:12]}, so its skills are not loaded: {error}", "Check the network and the commit in skill_sources, then load again.", WARN))
+                ids = ", ".join(f"{name}:{i}" for n, i in wanted if n == name)
+                findings.append(Finding("load.skill_fetch_failed", where, f"Could not fetch {source.repo} at {source.commit[:12]}, so this session starts without {ids}: {error}", "Check the network and the commit in the agent's skill_sources, then load again.", WARN))
         top = folders[name]
         if top is None:
             continue
         skill = (top / source.path / sid).resolve()
         if not (skill / "SKILL.md").is_file():
-            findings.append(Finding("load.skill_missing", where, f"{name}:{sid} is not a skill folder in {source.repo} at {source.commit[:12]}, so it is not loaded.", f"Fix the id in agent.md, or move the pin in skill_sources to a commit that has {source.path}/{sid}/SKILL.md.", WARN))
+            findings.append(Finding("load.skill_missing", where, f"{name}:{sid} is not at {source.path}/{sid}/SKILL.md in {source.repo} at {source.commit[:12]}, so this session starts without it.", f"Fix the id in agent.md, or move the commit in its skill_sources to one that has {source.path}/{sid}/SKILL.md.", WARN))
             continue
         found.append(Outside(name, sid, skill, description_of(skill / "SKILL.md")))
-    return found, findings
+    return found, served, findings
 
 
 def plugins(found: list[Outside]) -> list[Path]:

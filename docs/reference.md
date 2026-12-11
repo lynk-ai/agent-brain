@@ -280,7 +280,6 @@ Prints the version of `brain` and Python.
 | `domain` | team | | The word every member's name starts with, such as `acme`. A member without it warns. |
 | `known_gaps` | team | `[]` | Skill names agents load that no brain provides yet: a warning, not a block. |
 | `books` | team | | Each book source's list file, from the repository's top, such as `bambooks: tools/bambooks-books.txt`. One id per line. A line that starts with `#` is a comment. |
-| `skill_sources` | both | | Skills from another repository, each source pinned to one commit: `<source>: {repo: <owner/name, URL or path>, commit: '<full 40-character commit>', path: <folder of the skills>, list: <optional id list file>}`. Quote the commit. An agent.md loads one as `<source>:<skill id>`, the folder `<path>/<skill id>/` at that commit. See [Skills from a pinned source](#skills-from-a-pinned-source). |
 | `pending_days` | both | 14 | Feedback pending longer warns. |
 | `checked_days` | both | 90 | An active rule not checked against its source for longer warns. |
 | `intake_days` | team | 14 | A pointer to the team with no intake for longer warns. |
@@ -302,7 +301,8 @@ Front matter, then a `## Voice` section.
 | `anti_jobs` | yes | Actions it must never take, shown as its never list. |
 | `needs_approval` | | Actions that need a person's approval first. |
 | `data`, `tools` | | The data and tools it may use. |
-| `skills` | | Skills it loads after its own brain: a brain's name, a path to a skill folder starting with `./`, `../`, `/` or `~`, or `<source>:<skill id>` for a skill from a source in `skill_sources`. A relative path starts at the repository's top. |
+| `skills` | | Skills it loads after its own brain: a brain's name, a path to a skill folder starting with `./`, `../`, `/` or `~`, or `<label>:<skill id>` for a skill from a source in its `skill_sources`. A relative path starts at the repository's top. |
+| `skill_sources` | | Where each `<label>:<skill id>` skill comes from, by label: `{mcp: <MCP server id>}` for skills an MCP server serves, or `{git: <repository URL or path>, commit: '<full 40-character commit>', path: <folder of the skills>}` to download them. See [Skills from outside the brains](#skills-from-outside-the-brains). |
 | `books` | | Books it reads, as `<source>:<book id>`. |
 | `mcp` | | MCP server ids `brain load` turns on for its sessions only, such as `[elevenlabs]`. Each id is defined on the machine, never in the brain. See [MCP servers for one agent](#mcp-servers-for-one-agent). |
 | `harness` | | The harness `brain load` starts: `claude`, `codex`, `cursor` or `grokbot`. Default `claude`. |
@@ -353,31 +353,31 @@ A team brain holds feedback (each with `intake_of`), policies (a rule's fields, 
 2. **Take a snapshot.** It runs `git fetch` in that repository, then loads the remote's default branch: the remote's `HEAD`, else `main` or `master`. The fetch changes no working file and no branch. With no network, it warns (`load.not_fetched`) and uses the branch as last fetched. A repository with no remote default branch loads its working folder, with `load.no_snapshot`. `--checkout` loads the working folder on purpose, and asks before it goes on when the checkout is behind its upstream (`load.behind`). An answer other than yes, or no one to answer, refuses with exit 3.
 3. **Find the agent.** On a team, it matches `<who>` against the display name, then the brain name, then a word of the job. Two or more matches list them and exit 2. No match prints the roster and exits 2.
 4. **Resolve what it loads.** The agent's own brain always loads first, then each of its `skills`. It runs the load checks, each as a warning.
-5. **Start the harness** with one instruction: "You are <display name>. Before your first answer, read these skills in this order and follow them:", the full path of each SKILL.md, then one line per pinned skill source, then one line per book source: "Your books from <source>: <ids>."
-   - Claude Code: `claude --plugin-dir <brain folder>` for each brain, `--plugin-dir <plugin folder>` for each pinned skill source, `--add-dir <folder>` for each plain skill folder outside the git repository of the folder you run it in, and `--append-system-prompt "<instruction>"`.
-   - Codex: `codex -c developer_instructions="<instruction>"`. Codex has no plugin flag for one session, so the SKILL.md paths do the loading. Each pinned skill is a line of the instruction with its description and the full path of its SKILL.md, as a skill listing would show it.
+5. **Start the harness** with one instruction: "You are <display name>. Before your first answer, read these skills in this order and follow them:", the full path of each SKILL.md, then one line per skill source, then one line per book source: "Your books from <source>: <ids>."
+   - Claude Code: `claude --plugin-dir <brain folder>` for each brain, `--plugin-dir <plugin folder>` for each git skill source, `--add-dir <folder>` for each plain skill folder outside the git repository of the folder you run it in, and `--append-system-prompt "<instruction>"`.
+   - Codex: `codex -c developer_instructions="<instruction>"`. Codex has no plugin flag for one session, so the SKILL.md paths do the loading. Each git skill is a line of the instruction with its description and the full path of its SKILL.md, as a skill listing would show it.
    - Each server in agent.md's `mcp`: Claude Code gets `--mcp-config '{"mcpServers": {...}}'`; Codex gets `-c mcp_servers.<id>={...}`. See [MCP servers for one agent](#mcp-servers-for-one-agent).
    - Cursor and Grok Bot have no load adapter: pass `--harness claude` or `--harness codex`, or it exits 2 with `load.no_adapter`.
 
-### Skills from a pinned source
+### Skills from outside the brains
 
-A skill from another repository, such as a vendor's skills or a library of skills, loads by its id, pinned to one commit in the team brain's `skill_sources` (or a lone agent brain's own brain.yaml):
+A skill that no brain in the repository holds, such as a vendor's skills or a skill library's, loads by a label and its id: `<label>:<skill id>` in `skills`. Each agent.md declares its own labels in `skill_sources`; `brain` knows no source by name. There are two kinds.
 
 ```yaml
+skills: [acme-support, shelf:plan-a-launch, elevenlabs:text-to-speech]
 skill_sources:
-  elevenlabs/skills:
-    repo: elevenlabs/skills            # owner/name is on GitHub; a URL or a local path works too
-    commit: 'f828f8ee766036225b64c618fac1202337f5b486'
-    path: .                            # the folder that holds one folder per skill
-    list: tools/elevenlabs-skills.txt  # optional: the ids, so brain check checks them offline
+  shelf: {mcp: shelf}                  # skills over MCP: served by the MCP server with the id shelf
+  elevenlabs: {git: https://github.com/elevenlabs/skills, commit: 'f828f8ee766036225b64c618fac1202337f5b486'}
 ```
 
-An agent.md then loads `elevenlabs/skills:text-to-speech` in `skills`. `brain load` fetches the commit once, the first time a load needs it, into `~/.cache/brain/skills/<source>/<first 12 characters of the commit>/`, read-only. A commit never changes, so it is never fetched again, whatever `--no-fetch` says. Only the skills the agent names reach the session:
+**Skills over MCP**, `{mcp: <server id>}`: an MCP server the session connects to serves the skills, such as a skill library's. `brain load` fetches nothing. It names the skills in one line of the instruction ("Your skills from the MCP server <id>: <ids>. When a task fits one, read its SKILL.md from that server first and follow it."). The server must be connected under that id: in the harness's own config (`~/.claude.json`, `~/.codex/config.toml`) or in the agent's `mcp`. If it is not, the load warns (`load.skill_server_not_connected`) and the session still starts. Which version of a skill the server gives is the server's to say.
 
-- Claude Code: one plugin folder per source, named after the source, under `~/.cache/brain/skills/plugins/`, with only the named skills, given as `--plugin-dir`. The skills are real skills in the session, such as `elevenlabs-skills:text-to-speech`.
+**Git download**, `{git: <repository>, commit: <full commit>, path: <folder>}`: a repository URL or a local path, pinned to one 40-character commit, quoted. `path` is the folder that holds one folder per skill; the default is the repository's top. `brain load` fetches the commit once, the first time a load needs it, into `~/.cache/brain/skills/<label>/<first 12 characters of the commit>/`, read-only. A commit never changes, so it is never fetched again, whatever `--no-fetch` says. Only the skills the agent names reach the session:
+
+- Claude Code: one plugin folder per label, under `~/.cache/brain/skills/plugins/`, with only the named skills, given as `--plugin-dir`. The skills are real skills in the session, such as `elevenlabs:text-to-speech`.
 - Codex: each skill is a line of the instruction, with its description and its SKILL.md's full path. Codex has no skill folder for one session, so nothing is installed in its user folder and no other session sees them.
 
-A skill that is not at the pinned commit warns (`load.skill_missing`) and the rest load. A source that cannot be fetched warns (`load.skill_fetch_failed`). `brain check` checks offline that each source is in `skill_sources` (`load.skill_source_unknown`) and, with a `list`, that each id is in it (`load.skill_unlisted`). To move a pin, change the commit, and the list with it, in one pull request.
+A git skill that does not arrive warns and the session starts without it, as a skill over MCP whose server is not connected does: a source that cannot be fetched warns `load.skill_fetch_failed`, naming its skills, and a skill that is not at the commit warns `load.skill_missing`. A file error in agent.md is different: a label it does not declare (`load.skill_source_unknown`) or a malformed source (`load.bad_skill_source`) blocks `brain check`, and `brain load` starts nothing and exits 2. To move a commit, change it in the agent.md. A team brain's or brain's brain.yaml no longer holds `skill_sources`: if it does, it is not read, and `brain check` warns (`brain.skill_sources_moved`).
 
 ### MCP servers for one agent
 
@@ -408,7 +408,7 @@ A server with no definition on the machine warns (`load.mcp_missing`), one whose
 
 ### Snapshots
 
-A snapshot is one folder for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/` (or under `$XDG_CACHE_HOME`). Every session on that commit on the machine shares it. It holds every folder with a brain.yaml, each agent's relative skill paths and the team's book and skill lists, from `git archive`: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
+A snapshot is one folder for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/` (or under `$XDG_CACHE_HOME`). Every session on that commit on the machine shares it. It holds every folder with a brain.yaml, each agent's relative skill paths and the team's book lists, from `git archive`: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
 
 - Its files are read-only, and `brain` refuses to write there (`brain.snapshot`). Change the brain on a branch in its repository.
 - Each load deletes old snapshots, but keeps the newest `snapshots_keep` (5) and every one loaded in the last `snapshots_days` (7). A session open longer than that can lose its snapshot to another session's cleanup.
@@ -455,7 +455,7 @@ In a team brain it also blocks:
 - a `lanes.md` owner not on the roster, and the same work twice;
 - a routine whose owner is not on the roster or whose procedure does not resolve;
 - team feedback whose `intake_of` does not resolve to an agent's record that points here;
-- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, and a `<source>:<skill id>` whose source is not in `skill_sources`; in its `books`: one not written `<source>:<id>`; in its `mcp`: an id that is not a server id, or that the machine's `mcp.toml` does not define.
+- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, a `<label>:<skill id>` whose label its `skill_sources` does not declare, and a malformed `skill_sources`; in its `books`: one not written `<source>:<id>`; in its `mcp`: an id that is not a server id, or that the machine's `mcp.toml` does not define.
 
 In an agent brain on a team, it blocks a routine, a `lane`, a team that is not in the repository or does not list the agent, and a `brain:` pointer outside the team.
 

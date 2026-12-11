@@ -95,9 +95,7 @@ def extra_paths(folder: Path) -> list[str]:
     for brain in find_all(folder):
         if brain.is_team:
             _, books, _ = team.team_settings(brain)
-            pinned, _ = team.skill_sources(brain)
-            lists = [*books.values(), *(s.list for s in pinned.values() if s.list)]
-            wanted += [p for p in (inside("./" + v) for v in lists) if p]
+            wanted += [p for p in (inside("./" + v) for v in books.values()) if p]
             continue
         record = load_records(brain).agent if brain.agent_file.is_file() else None
         if record is None:

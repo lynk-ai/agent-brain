@@ -170,7 +170,7 @@ def outside(folders: list[Path], here: Path) -> list[Path]:
     return [f for f in folders if not f.is_relative_to(top)]
 
 
-def instruction(display_name: str, skill_files: list[Path], books: tuple[str, ...], outside: list = (), listed: bool = False) -> str:
+def instruction(display_name: str, skill_files: list[Path], books: tuple[str, ...], outside: list = (), listed: bool = False, served: list = ()) -> str:
     # One fixed template. The agent's own SKILL.md holds who it is; this only says which files to read.
     lines = [f"You are {display_name}. Before your first answer, read these skills in this order and follow them:", *(str(p) for p in skill_files)]
     for source in dict.fromkeys(s.source for s in outside):
@@ -181,5 +181,8 @@ def instruction(display_name: str, skill_files: list[Path], books: tuple[str, ..
             lines += [f"- {s.id}: {s.description} ({s.skill_file})" for s in mine]
         else:
             lines.append(f"Your skills from {source}: {', '.join(s.id for s in mine)}.")
+    for server in dict.fromkeys(s.server for s in served):
+        # The MCP server lists its skills and gives each one's files.
+        lines.append(f"Your skills from the MCP server {server}: {', '.join(s.id for s in served if s.server == server)}. When a task fits one, read its SKILL.md from that server first and follow it.")
     lines += [f"Your books from {source}: {', '.join(ids)}." for source, ids in books_by_source(books).items()]
     return "\n".join(lines)

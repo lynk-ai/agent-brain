@@ -109,6 +109,20 @@ def global_servers(harness: str) -> set[str]:
     return set()
 
 
+def skill_servers(harness: str, served: list, servers: list[Server], where: str) -> list[Finding]:
+    # A skill served over MCP reaches the session only through a server of that id: the harness's own, or one brain turns on.
+    if harness not in ("claude", "codex"):
+        return []
+    reached = global_servers(harness) | {s.id for s in servers}
+    config = "~/.codex/config.toml" if harness == "codex" else "~/.claude.json"
+    findings = []
+    for sid in dict.fromkeys(s.server for s in served):
+        if sid not in reached:
+            names = ", ".join(f"{s.source}:{s.id}" for s in served if s.server == sid)
+            findings.append(Finding("load.skill_server_not_connected", where, f"No MCP server {sid} is connected in {config} or in the agent's mcp:, so this session cannot read {names}.", f"Connect the MCP server {sid} on this machine under that name, or define it in {path()} and list it in the agent's mcp:.", WARN))
+    return findings
+
+
 def leaks(harness: str, ids: list[str], known: dict[str, Server] | None, where: str) -> list[Finding]:
     # A server brain turns on per agent that the global config also gives every session.
     shared = sorted((set(known or {}) & global_servers(harness)) - set(ids))

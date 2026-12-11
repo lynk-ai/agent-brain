@@ -16,12 +16,11 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `brain.config` | block | agents must be a list of agent brain folders. | Write agents: [<folder>, <folder>], each from the repository's top folder. |
 | `brain.config` | block | known_gaps must be a list of skill or brain names. | Write known_gaps: [<name>, <name>]. |
 | `brain.config` | block | books must map each book source to its list file. | Write books: {<source>: <list file from the repository's top folder>}. |
-| `brain.config` | block | skill_sources must map each source to its repo, commit and path. | Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}. |
-| `brain.config` | block | The skill source <...> needs a repo and a full 40-character commit, and path and list must be text. | Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}. |
 | `brain.format_newer` | block | <...> is format <...>; this brain reads up to format <...>. | Upgrade brain: uv tool install --force 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@<tag>', with the newest tag. |
 | `brain.format_old` | block | brain.yaml is format <...>; this brain reads format <...>. | In this brain: <...>. Then run brain index --replace. |
 | `brain.installed_copy` | block | This is an installed copy of <...>. A change here never reaches its repository. | Clone it: git clone <...>, then run the same command with --project <clone>/<...>, and open a pull request. |
 | `brain.not_found` | block | No <...> in this folder or above it. | Pass --project with the brain's folder or its installed skill folder, or run brain init <name>. |
+| `brain.skill_sources_moved` | warn | brain.yaml's skill_sources is not read: each agent declares its skill sources in its own agent.md. | Move each source an agent uses into that agent's agent.md as skill_sources, then remove it from brain.yaml. |
 | `brain.snapshot` | block | This is a snapshot brain load made of <...> at <...>. A change here never reaches its repository. | Change the brain on a branch in its repository, <...>, and open a pull request. brain load --checkout loads that branch. |
 | `check.no_git` | block | --staged needs a git repository. | Run it inside the repository, or leave out --staged. |
 | `cli.two_projects` | block | --project is given twice: <...> and <...>. | Pass --project once. |
@@ -217,7 +216,9 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.bad_book` | block | The book <...> is not written <source>:<book id>. | Write it as <source>:<book id>. |
 | `load.bad_mcp` | block | The MCP server <...> is not a server id. | Write a short id in lowercase letters, digits, - and _, such as elevenlabs. Never a command, a path or a key. |
 | `load.bad_path` | block | <...> loads the path <...>, which is not a folder with a SKILL.md. | Fix the path in agent.md. A relative path starts from the repository's top folder. |
-| `load.bad_skill` | block | The skill <...>:<...> is not written <source>:<skill id>. | Write it as <source>:<skill id>, or load a brain by its name. |
+| `load.bad_skill` | block | The skill <...>:<...> is not written <label>:<skill id>. | Write it as <label>:<skill id>, or load a brain by its name. |
+| `load.bad_skill_source` | block | The skill source <...> needs either mcp: <server id>, or git: <repository> with a full 40-character commit (and an optional path), and nothing else. | Write skill_sources: {<label>: {mcp: <MCP server id>}} for skills an MCP server serves, or {<label>: {git: <repository URL or path>, commit: '<the full 40-character commit, quoted>', path: <optional folder of the skills>}} to download them. |
+| `load.bad_skill_source` | block | skill_sources must map each label to an mcp server or a git repository. | Write skill_sources: {<label>: {mcp: <MCP server id>}} for skills an MCP server serves, or {<label>: {git: <repository URL or path>, commit: '<the full 40-character commit, quoted>', path: <optional folder of the skills>}} to download them. |
 | `load.behind` | block | The checkout is <...> behind its upstream. | Run git -C <...> pull, then brain load <...> --checkout again. |
 | `load.behind` | warn | The checkout is <...> behind its upstream. | Run git -C <...> pull. |
 | `load.book_list_missing` | warn | The book list for <...>, <...>, cannot be read. | Fix books: in <...>'s brain.yaml, or add the file. |
@@ -237,12 +238,11 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.not_in_snapshot` | block | The brain <...> is not on <...> at <...>. | Merge it to the default branch, or pass --checkout. |
 | `load.not_on_team` | block | <...> is not on the team. | Name an agent by its display name, its brain name or a word of its job. |
 | `load.not_provided` | block | <...> loads <...>, which no brain in this repository provides. | Fix the name in agent.md, load the skill by its path, add the brain, or list it under known_gaps in <...>'s brain.yaml. |
-| `load.skill_fetch_failed` | warn | Could not fetch <...> at <...>, so its skills are not loaded: <...> | Check the network and the commit in skill_sources, then load again. |
-| `load.skill_list_missing` | warn | The skill list for <...>, <...>, cannot be read. | Fix list: under <...> in <...>'s brain.yaml, or add the file. |
-| `load.skill_missing` | warn | <...>:<...> is not a skill folder in <...> at <...>, so it is not loaded. | Fix the id in agent.md, or move the pin in skill_sources to a commit that has <...>/<...>/SKILL.md. |
+| `load.skill_fetch_failed` | warn | Could not fetch <...> at <...>, so this session starts without <...>: <...> | Check the network and the commit in the agent's skill_sources, then load again. |
+| `load.skill_missing` | warn | <...>:<...> is not at <...>/<...>/SKILL.md in <...> at <...>, so this session starts without it. | Fix the id in agent.md, or move the commit in its skill_sources to one that has <...>/<...>/SKILL.md. |
 | `load.skill_name` | warn | <...>'s SKILL.md names <...>, not <...>, its folder. | Load the folder whose name is the skill's name, or fix the SKILL.md name. |
-| `load.skill_source_unknown` | block | <...> loads <...>:<...>, but <...>'s brain.yaml has no skill source <...>. | Add <...> to skill_sources in <...>'s brain.yaml, with its repo and a pinned commit, or fix the source in agent.md. |
-| `load.skill_unlisted` | warn | <...> loads the skill <...>:<...>, which is not in <...>. | Fix the id in agent.md, or add it to <...> when the pinned commit has it. |
+| `load.skill_server_not_connected` | warn | No MCP server <...> is connected in <...> or in the agent's mcp:, so this session cannot read <...>. | Connect the MCP server <...> on this machine under that name, or define it in <...> and list it in the agent's mcp:. |
+| `load.skill_source_unknown` | block | <...> loads <...>:<...>, but its agent.md declares no skill source <...>. | Add <...> to skill_sources in agent.md, as mcp: <server id> or git: <repository> with its commit, or fix the label. |
 | `load.snapshot_failed` | block | git archive failed: <...> | Run git -C <repo> fetch, or pass --checkout. |
 | `mcp.bad_definition` | warn | The MCP server <...> is not a valid definition, so no session gets it. | Give it url = <https URL>, or command = <path> with args = [...]; optional enabled_tools, startup_timeout_sec and needs. No keys or tokens in this file. |
 | `mcp.unreadable` | warn | The MCP server definitions cannot be read: <...>. | Fix the file: one [<server id>] table per server. |
