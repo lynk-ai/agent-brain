@@ -109,6 +109,39 @@ def global_servers(harness: str) -> set[str]:
     return set()
 
 
+def global_urls(harness: str) -> set[str]:
+    # Read only: the URL of each server every session of the harness gets from its own global config.
+    try:
+        if harness == "codex":
+            home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+            servers = tomllib.loads((home / "config.toml").read_text()).get("mcp_servers") or {}
+        elif harness == "claude":
+            servers = json.loads((Path.home() / ".claude.json").read_text()).get("mcpServers") or {}
+        else:
+            return set()
+        return {same_url(s["url"]) for s in servers.values() if isinstance(s, dict) and isinstance(s.get("url"), str)}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def same_url(url: str) -> str:
+    return url.strip().rstrip("/")
+
+
+def library_reach(harness: str, served: list, servers: list[Server], where: str) -> list[Finding]:
+    # A served skill reaches the session only through a server at its library's URL: the harness's own, or one brain turns on.
+    if harness not in ("claude", "codex"):
+        return []
+    reached = global_urls(harness) | {same_url(s.url) for s in servers if s.url}
+    config = "~/.codex/config.toml" if harness == "codex" else "~/.claude.json"
+    findings = []
+    for library in dict.fromkeys(s.library for s in served):
+        if same_url(library) not in reached:
+            names = ", ".join(f"{s.source}:{s.id}" for s in served if s.library == library)
+            findings.append(Finding("load.library_not_connected", where, f"No MCP server at {library} is connected in {config} or in the agent's mcp:, so this session cannot read {names}.", f"Connect that library's MCP server on this machine, signed in (a library's own setup command does it), or define it in {path()} and list it in the agent's mcp:.", WARN))
+    return findings
+
+
 def leaks(harness: str, ids: list[str], known: dict[str, Server] | None, where: str) -> list[Finding]:
     # A server brain turns on per agent that the global config also gives every session.
     shared = sorted((set(known or {}) & global_servers(harness)) - set(ids))

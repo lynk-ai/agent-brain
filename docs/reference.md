@@ -280,7 +280,7 @@ Prints the version of `brain` and Python.
 | `domain` | team | | The word every member's name starts with, such as `acme`. A member without it warns. |
 | `known_gaps` | team | `[]` | Skill names agents load that no brain provides yet: a warning, not a block. |
 | `books` | team | | Each book source's list file, from the repository's top, such as `bambooks: tools/bambooks-books.txt`. One id per line. A line that starts with `#` is a comment. |
-| `skill_sources` | both | | Skills from another repository, each source pinned to one commit: `<source>: {repo: <owner/name, URL or path>, commit: '<full 40-character commit>', path: <folder of the skills>, list: <optional id list file>}`. Quote the commit. An agent.md loads one as `<source>:<skill id>`, the folder `<path>/<skill id>/` at that commit. See [Skills from a pinned source](#skills-from-a-pinned-source). |
+| `skill_sources` | both | | Skills from another repository, each source pinned to one commit: `<source>: {repo: <owner/name, URL or path>, commit: '<full 40-character commit>', path: <folder of the skills>, list: <optional id list file>}`. Quote the commit. An agent.md loads one as `<source>:<skill id>`, the folder `<path>/<skill id>/` at that commit. A skill library's MCP server is a source too: `<source>: {library: <its https URL>, list: <optional id list file>}`, and nothing is fetched. See [Skills from a pinned source](#skills-from-a-pinned-source) and [Skills from a library's MCP server](#skills-from-a-librarys-mcp-server). |
 | `pending_days` | both | 14 | Feedback pending longer warns. |
 | `checked_days` | both | 90 | An active rule not checked against its source for longer warns. |
 | `intake_days` | team | 14 | A pointer to the team with no intake for longer warns. |
@@ -378,6 +378,23 @@ An agent.md then loads `elevenlabs/skills:text-to-speech` in `skills`. `brain lo
 - Codex: each skill is a line of the instruction, with its description and its SKILL.md's full path. Codex has no skill folder for one session, so nothing is installed in its user folder and no other session sees them.
 
 A skill that is not at the pinned commit warns (`load.skill_missing`) and the rest load. A source that cannot be fetched warns (`load.skill_fetch_failed`). `brain check` checks offline that each source is in `skill_sources` (`load.skill_source_unknown`) and, with a `list`, that each id is in it (`load.skill_unlisted`). To move a pin, change the commit, and the list with it, in one pull request.
+
+### Skills from a library's MCP server
+
+A skill library that serves its skills through an MCP server, such as Bambooks' Library MCP, is a source with `library:` instead of a repo and a commit:
+
+```yaml
+skill_sources:
+  bambooks:
+    library: https://app.bambooks.ai/mcp/library
+    list: tools/bambooks-skills.txt    # optional: one id per line, then the version and fingerprint it should give
+```
+
+An agent.md then loads `bambooks:cto-judgment` in `skills`. `brain load` fetches nothing and builds no plugin folder: the session reads each skill from the library's server, which gives the version the signed-in user's library is set to give. The instruction names the agent's skills from that source, so it reads its own first. In a list file, the id is a line's first word; the second, if any, is the version `brain load` prints beside the skill. `brain check` checks each id against the list (`load.skill_unlisted`), as for a pinned source.
+
+The server must reach the session, signed in: in Claude Code's `~/.claude.json` or Codex's `~/.codex/config.toml`, as the library's own setup command adds it, or in the agent's `mcp:`. When neither has a server at the library's URL, `brain load` warns (`load.library_not_connected`) and the session starts without those skills.
+
+To hold a skill at one version, lock it in the library (Bambooks: `bambooks library set <name> --version <n>`) and record the version in the list in the same pull request. `brain` cannot read the library to compare them: the lock is what holds the version.
 
 ### MCP servers for one agent
 

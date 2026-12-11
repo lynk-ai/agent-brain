@@ -14,6 +14,8 @@ from .snapshot import cache_root, extract, lock, remove
 
 # Skills from another repository, pinned to one commit in brain.yaml's skill_sources. brain load fetches a pinned commit
 # once into a read-only cache; a commit never changes, so the cache is never fetched again.
+# A source with library: instead is a skill library's MCP server, such as Bambooks': brain load fetches nothing from it.
+# The session reads each skill from that server, and the library gives the version it is set to give.
 MARKER = ".brain-skills.yaml"
 WARN = "warn"
 
@@ -21,10 +23,20 @@ WARN = "warn"
 @dataclass(frozen=True)
 class Source:
     name: str
-    repo: str
-    commit: str
+    repo: str = ""
+    commit: str = ""
     path: str = "."
     list: str | None = None
+    library: str | None = None
+
+
+@dataclass(frozen=True)
+class Served:
+    # A skill a library's MCP server serves; version is the one its list file records, if any.
+    source: str
+    id: str
+    library: str
+    version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,13 +112,17 @@ def description_of(skill_file: Path) -> str:
     return " ".join(value.split()) if isinstance(value, str) else ""
 
 
-def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: str) -> tuple[list[Outside], list[Finding]]:
+def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: str, versions: dict[str, dict[str, str]] | None = None) -> tuple[list[Outside], list[Served], list[Finding]]:
     found: list[Outside] = []
+    served: list[Served] = []
     findings: list[Finding] = []
     folders: dict[str, Path | None] = {}
     for name, sid in wanted:
         source = sources.get(name)
         if source is None:
+            continue
+        if source.library:
+            served.append(Served(name, sid, source.library, (versions or {}).get(name, {}).get(sid)))
             continue
         if name not in folders:
             folder, error = checkout(source)
@@ -121,7 +137,7 @@ def resolve(wanted: list[tuple[str, str]], sources: dict[str, Source], where: st
             findings.append(Finding("load.skill_missing", where, f"{name}:{sid} is not a skill folder in {source.repo} at {source.commit[:12]}, so it is not loaded.", f"Fix the id in agent.md, or move the pin in skill_sources to a commit that has {source.path}/{sid}/SKILL.md.", WARN))
             continue
         found.append(Outside(name, sid, skill, description_of(skill / "SKILL.md")))
-    return found, findings
+    return found, served, findings
 
 
 def plugins(found: list[Outside]) -> list[Path]:

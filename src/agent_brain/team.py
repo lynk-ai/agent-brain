@@ -594,27 +594,53 @@ def skill_sources(team: Brain) -> tuple[dict, list[Finding]]:
 
     raw = team.config.get("skill_sources") or {}
     where = f"{team.name}/brain.yaml"
-    fix = "Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}}."
+    fix = ("Write skill_sources: {<source>: {repo: <owner/name, URL or path>, commit: '<the full 40-character commit, quoted>', path: <folder of the skills>, list: <optional id list file>}},"
+           " or, for a skill library's MCP server, {<source>: {library: <its https URL>, list: <optional id list file>}}.")
     if not isinstance(raw, dict):
-        return {}, [Finding("brain.config", where, "skill_sources must map each source to its repo, commit and path.", fix)]
+        return {}, [Finding("brain.config", where, "skill_sources must map each source to its repo, commit and path, or to its library.", fix)]
     found, problems = {}, []
     for name, spec in raw.items():
-        ok = isinstance(name, str) and ":" not in name and isinstance(spec, dict)
+        ok = isinstance(name, str) and ":" not in name and isinstance(spec, dict) and isinstance(spec.get("list", ""), str)
+        if ok and "library" in spec:
+            # Served by the library's MCP server: no repo, commit or path, and nothing to fetch.
+            ok = isinstance(spec["library"], str) and spec["library"].startswith("https://") and not {"repo", "commit", "path"} & set(spec)
+            if not ok:
+                problems.append(Finding("brain.config", where, f"The skill source {name!r} names a library, so it needs an https URL and no repo, commit or path.", fix))
+                continue
+            found[name] = Source(name, list=spec.get("list"), library=spec["library"])
+            continue
         ok = ok and isinstance(spec.get("repo"), str) and isinstance(spec.get("commit"), str) and re.fullmatch(r"[0-9a-f]{40}", spec["commit"]) is not None
-        ok = ok and isinstance(spec.get("path", "."), str) and isinstance(spec.get("list", ""), str)
+        ok = ok and isinstance(spec.get("path", "."), str)
         if not ok:
-            problems.append(Finding("brain.config", where, f"The skill source {name!r} needs a repo and a full 40-character commit, and path and list must be text.", fix))
+            problems.append(Finding("brain.config", where, f"The skill source {name!r} needs a repo and a full 40-character commit, or a library, and path and list must be text.", fix))
             continue
         found[name] = Source(name, spec["repo"], spec["commit"], spec.get("path") or ".", spec.get("list"))
     return found, problems
 
 
-def book_ids(path: Path) -> set[str] | None:
+def list_rows(path: Path) -> dict[str, list[str]] | None:
+    # One id per line, the first word; the rest of the line is the record a list may keep, such as a version.
     try:
         lines = path.read_text().splitlines()
     except OSError:
         return None
-    return {line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")}
+    return {line.split()[0]: line.split()[1:] for line in lines if line.strip() and not line.lstrip().startswith("#")}
+
+
+def book_ids(path: Path) -> set[str] | None:
+    rows = list_rows(path)
+    return None if rows is None else set(rows)
+
+
+def skill_versions(team: Brain, repo: Path) -> dict[str, dict[str, str]]:
+    # The version each library source's list file records for a skill, as its second word.
+    pinned, _ = skill_sources(team)
+    found = {}
+    for name, source in pinned.items():
+        if source.library and source.list:
+            rows = list_rows(repo / source.list) or {}
+            found[name] = {sid: rest[0] for sid, rest in rows.items() if rest}
+    return found
 
 
 def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dict[str, Brain] | None = None, lists: dict | None = None) -> LoadCheck:
@@ -650,7 +676,7 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
         if not source or not sid:
             findings.append(Finding("load.bad_skill", where, f"The skill {source}:{sid} is not written <source>:<skill id>.", "Write it as <source>:<skill id>, or load a brain by its name."))
         elif source not in pinned:
-            findings.append(Finding("load.skill_source_unknown", where, f"{agent.name} loads {source}:{sid}, but {team.name}'s brain.yaml has no skill source {source}.", f"Add {source} to skill_sources in {team.name}'s brain.yaml, with its repo and a pinned commit, or fix the source in agent.md."))
+            findings.append(Finding("load.skill_source_unknown", where, f"{agent.name} loads {source}:{sid}, but {team.name}'s brain.yaml has no skill source {source}.", f"Add {source} to skill_sources in {team.name}'s brain.yaml, with its repo and a pinned commit or its library, or fix the source in agent.md."))
         else:
             listed = pinned[source].list
             if listed:
@@ -660,7 +686,7 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
                 if lists[key] is None:
                     findings.append(Finding("load.skill_list_missing", where, f"The skill list for {source}, {listed}, cannot be read.", f"Fix list: under {source} in {team.name}'s brain.yaml, or add the file.", "warn"))
                 elif sid not in lists[key]:
-                    findings.append(Finding("load.skill_unlisted", where, f"{agent.name} loads the skill {source}:{sid}, which is not in {listed}.", f"Fix the id in agent.md, or add it to {listed} when the pinned commit has it.", "warn"))
+                    findings.append(Finding("load.skill_unlisted", where, f"{agent.name} loads the skill {source}:{sid}, which is not in {listed}.", f"Fix the id in agent.md, or add it to {listed} when the source has it.", "warn"))
             outside.append((source, sid))
     for entry in loads.books:
         source, _, bid = entry.rpartition(":")
