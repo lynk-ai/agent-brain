@@ -3,5 +3,5 @@ name: {{name}}
 # Days after which pending feedback, and a rule's checked date, show as warnings.
 pending_days: 14
 checked_days: 90
-# Harness details the skill may not name: the harness is agent.md's harness field, and harness knowledge belongs in a book.
+# Harness details the skill may not name: the harness is agent.md's harness field, and harness knowledge belongs in a skill.
 harness_names: [".claude/", ".codex/", ".cursor/", ".agents/skills", "settings.local.json"]

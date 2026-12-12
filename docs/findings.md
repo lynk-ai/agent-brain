@@ -8,6 +8,7 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 
 | Code | Level | Message | Fix |
 |---|---|---|---|
+| `brain.books_removed` | warn | brain.yaml's books is not read: agents load skills, not books. | Delete books from brain.yaml, and the list files it names. |
 | `brain.config` | block | <...> has no name. | Add name: <agent-name>. |
 | `brain.config` | block | format must be a whole number, not <...>. | Set format: <...>. |
 | `brain.config` | block | kind must be agent or team, not <...>. | Set kind: team, or leave it out for an agent brain. |
@@ -15,7 +16,6 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `brain.config` | block | <...> is not valid YAML: <...> | Fix the YAML. |
 | `brain.config` | block | agents must be a list of agent brain folders. | Write agents: [<folder>, <folder>], each from the repository's top folder. |
 | `brain.config` | block | known_gaps must be a list of skill or brain names. | Write known_gaps: [<name>, <name>]. |
-| `brain.config` | block | books must map each book source to its list file. | Write books: {<source>: <list file from the repository's top folder>}. |
 | `brain.format_newer` | block | <...> is format <...>; this brain reads up to format <...>. | Upgrade brain: uv tool install --force 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@<tag>', with the newest tag. |
 | `brain.format_old` | block | brain.yaml is format <...>; this brain reads format <...>. | In this brain: <...>. Then run brain index --replace. |
 | `brain.installed_copy` | block | This is an installed copy of <...>. A change here never reaches its repository. | Clone it: git clone <...>, then run the same command with --project <clone>/<...>, and open a pull request. |
@@ -30,7 +30,9 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 
 | Code | Level | Message | Fix |
 |---|---|---|---|
-| `agent.loads_removed` | block | agent.md has loads, which this CLI no longer reads. | Move loads.skills to skills: and loads.books to books:, and delete loads. The agent's own brain always loads first. |
+| `agent.books_removed` | block | agent.md has books, which this CLI no longer loads. | List each one in skills: as <label>:<skill id>, with its label in skill_sources, then delete books. |
+| `agent.books_removed` | warn | agent.md has books: [], which this CLI no longer reads. | Delete books. |
+| `agent.loads_removed` | block | agent.md has loads, which this CLI no longer reads. | Move loads.skills to skills:, and delete loads. The agent's own brain always loads first. |
 | `agent.missing` | block | The brain has no agent record. | Write agent.md in the skill folder. |
 | `agent.name` | block | agent.md's name is not <...>. | Set name: <...>. |
 | `record.bad_id` | block | A file name is lowercase words joined by single hyphens. | Rename the file and the links to it. |
@@ -72,10 +74,11 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 
 | Code | Level | Message | Fix |
 |---|---|---|---|
+| `feedback.book_pointer` | warn | kept_in names <...>; books are now skills. | Write it as skill:<label>:<skill id>, or skill:<skill id>. |
 | `feedback.disposition` | block | Unknown disposition. | Use pending, one-off, elsewhere or declined. |
-| `feedback.elsewhere_pointer` | block | It is elsewhere, but kept_in does not say where. | Run brain feedback set <id> elsewhere --to <kind>:<name> --reason "<why>", with kind brain, plugin, book or doc. |
-| `feedback.elsewhere_pointer` | block | (written at run time) | Run brain feedback set <id> elsewhere --to <kind>:<name> --reason "<why>", with kind brain, plugin, book or doc. |
-| `feedback.elsewhere_pointer` | block | elsewhere needs where the lesson lives. | Pass --to <kind>:<name>, with kind brain, plugin, book or doc, such as --to plugin:lynk-for-analyst. |
+| `feedback.elsewhere_pointer` | block | It is elsewhere, but kept_in does not say where. | Run brain feedback set <id> elsewhere --to <kind>:<name> --reason "<why>", with kind brain, plugin, skill or doc. |
+| `feedback.elsewhere_pointer` | block | (written at run time) | Run brain feedback set <id> elsewhere --to <kind>:<name> --reason "<why>", with kind brain, plugin, skill or doc. |
+| `feedback.elsewhere_pointer` | block | elsewhere needs where the lesson lives. | Pass --to <kind>:<name>, with kind brain, plugin, skill or doc, such as --to plugin:lynk-for-analyst. |
 | `feedback.elsewhere_pointer` | block | (written at run time) | Name a place that exists. |
 | `feedback.empty` | block | The feedback has no words. | Pass the words as said with --text, or on stdin. |
 | `feedback.future_date` | block | Its date <...> is in the future. | Set the date the feedback was given. |
@@ -113,7 +116,7 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 
 | Code | Level | Message | Fix |
 |---|---|---|---|
-| `core.harness_name` | block | The core names <...>, a harness detail. | Keep harness details out of the skill: the harness is agent.md's harness field, and harness knowledge belongs in a book. |
+| `core.harness_name` | block | The core names <...>, a harness detail. | Keep harness details out of the skill: the harness is agent.md's harness field, and harness knowledge belongs in a skill. |
 | `data.personal` | block | It looks like a card number. | Replace it with [card removed]. |
 | `data.personal` | block | It looks like <...>. | Replace it with a marker such as [email removed]. |
 | `data.secret` | block | It looks like <...>. | Remove it, and rotate it if it was real. |
@@ -213,7 +216,6 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | Code | Level | Message | Fix |
 |---|---|---|---|
 | `load.ambiguous` | block | <...> agents match <...>. | Name one by its display name or its brain name. |
-| `load.bad_book` | block | The book <...> is not written <source>:<book id>. | Write it as <source>:<book id>. |
 | `load.bad_mcp` | block | The MCP server <...> is not a server id. | Write a short id in lowercase letters, digits, - and _, such as elevenlabs. Never a command, a path or a key. |
 | `load.bad_path` | block | <...> loads the path <...>, which is not a folder with a SKILL.md. | Fix the path in agent.md. A relative path starts from the repository's top folder. |
 | `load.bad_skill` | block | The skill <...>:<...> is not written <label>:<skill id>. | Write it as <label>:<skill id>, or load a brain by its name. |
@@ -221,8 +223,6 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.bad_skill_source` | block | skill_sources must map each label to an mcp server or a git repository. | Write skill_sources: {<label>: {mcp: <MCP server id>}} for skills an MCP server serves, or {<label>: {git: <repository URL or path>, commit: '<the full 40-character commit, quoted>', path: <optional folder of the skills>}} to download them. |
 | `load.behind` | block | The checkout is <...> behind its upstream. | Run git -C <...> pull, then brain load <...> --checkout again. |
 | `load.behind` | warn | The checkout is <...> behind its upstream. | Run git -C <...> pull. |
-| `load.book_list_missing` | warn | The book list for <...>, <...>, cannot be read. | Fix books: in <...>'s brain.yaml, or add the file. |
-| `load.book_unlisted` | warn | <...> loads the book <...>, which is not in <...>. | Fix the id in agent.md, or add it to <...>. |
 | `load.known_gap` | warn | <...> loads <...>, a known gap in <...>'s brain.yaml: no brain provides it yet. | Add its brain when it exists, then remove it from known_gaps. |
 | `load.mcp_global` | warn | <...> is in <...> too, so this session gets it although the agent does not list it. | Remove <...> from <...> once every agent that needs it lists it in mcp:. |
 | `load.mcp_missing` | warn | No MCP server definitions on this machine, so the session starts without <...>. | Define [<...>] in <...>. |
@@ -230,7 +230,6 @@ A **block** finding fails `brain check` (exit 3) and stops a commit. A **warn** 
 | `load.mcp_unknown` | block | <...> turns on the MCP server <...>, which <...> does not define. | Fix the id in agent.md, or define [<...>] in <...>. |
 | `load.no_adapter` | block | brain load has no adapter for <...> yet. | Pass --harness <...>. |
 | `load.no_agent` | block | Name the agent to load. | Pass its display name, its brain name or a word of its job. |
-| `load.no_book_list` | warn | No book list for <...>, so its book ids are not checked. | Name its list file: books: {<...>: <file from the repository's top folder>}. |
 | `load.no_harness` | block | <...> is not on the PATH. | Install <...>, or pass another --harness. |
 | `load.no_snapshot` | warn | The team's repository has no remote default branch, so its working folder loads as it is. | Add a remote and fetch it, or pass --checkout. |
 | `load.not_fetched` | warn | Could not fetch, so the brain is the default branch as last fetched: <...> | Check the network, or pass --no-fetch. |

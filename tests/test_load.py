@@ -44,7 +44,7 @@ def crew(repo: Path, monkeypatch, tmp_path_factory):
         text = agent.agent_file.read_text().replace("help-center article drafts", f"{name} work for support tickets")
         agent.agent_file.write_text(text)
         team.add(find(made.root), agent.root)
-        set_agent(repo, name, display_name=display, job=job, skills=["acme-support"], books=[])
+        set_agent(repo, name, display_name=display, job=job, skills=["acme-support"])
     crew = find(made.root)
     index.write(crew, load(crew), repo)
     return crew
@@ -138,27 +138,21 @@ def test_a_known_gap_only_warns(crew, repo, capsys):
     assert code == 0 and "[load.known_gap]" in out
 
 
-def test_a_book_not_in_the_list_warns_and_an_unlisted_source_is_skipped(crew, repo, capsys):
-    (repo / "tools").mkdir()
-    (repo / "tools" / "books.txt").write_text("# book ids\nwrite-a-reply\n")
+def test_books_in_the_team_brain_yaml_warn_and_load_says_nothing_of_books(crew, repo, capsys):
     set_team_config(crew, "books: {bambooks: tools/books.txt}\n")
-    set_agent(repo, "writer", skills=["acme-support"], books=["bambooks:write-a-reply", "bambooks:gone-book", "other:a-book"])
     crew = find(crew.root)
     findings = checks.run(crew)
     assert checks.blocking(findings) == []
-    unlisted = [f for f in findings if f.code == "load.book_unlisted"]
-    assert len(unlisted) == 1 and "bambooks:gone-book" in unlisted[0].message
-    assert [f.file for f in findings if f.code == "load.no_book_list"] == ["brain.yaml"]
+    assert [f.level for f in findings if f.code == "brain.books_removed"] == ["warn"]
     code, out = dry(capsys, crew, "wes", "--json")
     data = json.loads(out)
-    assert [f["code"] for f in data["findings"]] == ["load.book_unlisted"]
-    assert data["value"]["instruction"].endswith("Your books from bambooks: write-a-reply, gone-book.\nYour books from other: a-book.")
+    assert code == 0 and "brain.books_removed" in [f["code"] for f in data["findings"]]
+    assert "Your books" not in data["value"]["instruction"]
 
 
-def test_a_bad_book_entry_and_a_bad_team_setting_block_check(crew, repo):
-    set_agent(repo, "writer", skills=["acme-support"], books=["no-source"])
+def test_a_bad_team_setting_blocks_check(crew, repo):
     set_team_config(crew, "known_gaps: style-guide\n")
-    assert sorted(f.code for f in checks.blocking(checks.run(find(crew.root)))) == ["brain.config", "load.bad_book"]
+    assert sorted(f.code for f in checks.blocking(checks.run(find(crew.root)))) == ["brain.config"]
 
 
 def make_skill(folder: Path, name: str | None = None) -> Path:

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`brain` is a small CLI that keeps an agent's brain, a skill folder in git, whole, and a team's brain. It follows the books "Create an agent with its own brain" and "Build and run an agent team".
+`brain` is a small CLI that keeps an agent's brain, a skill folder in git, whole, and a team's brain. It follows the skills agent-brain and agent-team.
 
 ## Where things are
 - `src/agent_brain/brain.py`: brain.yaml: `format` (this CLI writes 2, reads 1 as 2, refuses newer), `kind` (agent or team), `team`.
@@ -16,7 +16,7 @@
 - `src/agent_brain/index.py`: SKILL.md, generated whole: the opening, agent and index blocks between their markers. Only the front matter is hand-written.
 - `src/agent_brain/scaffold.py`: everything that writes: init, feedback, new records, link, unlink, install.
 - `src/agent_brain/hooks.py`: the git pre-commit hook and the Claude Code Stop and SessionStart hooks.
-- `src/agent_brain/templates/`: what `brain init` seeds. The procedures are adapted from the book.
+- `src/agent_brain/templates/`: what `brain init` seeds. The procedures are adapted from the agent-brain skill.
 
 ## Rules
 - The agent judges what a piece of feedback means. The CLI writes records and links, and checks. Never add judgment to the CLI.

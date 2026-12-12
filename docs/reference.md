@@ -91,7 +91,7 @@ brain feedback set <id> pending|one-off|elsewhere|declined --reason "<why>" [--t
 
 Closes feedback with a reason, which goes into its Context section with the date.
 
-- `elsewhere` needs `--to`, where the lesson lives: `brain:<name>`, `plugin:<name>`, `book:<name>` or `doc:<path>`. Repeat it for more.
+- `elsewhere` needs `--to`, where the lesson lives: `brain:<name>`, `plugin:<name>`, `skill:<name>` or `doc:<path>`. Repeat it for more. A `book:` pointer written before skills warns (`feedback.book_pointer`): rewrite it as `skill:`.
 - `kept` is not set here: `brain link` or `brain new ... --feedback` sets it.
 - Feedback linked to records is refused until you `brain unlink` it.
 
@@ -150,7 +150,7 @@ brain unlink <feedback> <record>
 brain index [--replace]
 ```
 
-Rewrites SKILL.md from agent.md and the active records: the opening, the agent block (job, lane, never list, approvals, roles, skills, books, decider and voice) and the index of active rules and procedures. In a team brain: the roster and the active policies, then each member's lane rows. SKILL.md's front matter stays as written. Hand-written text anywhere else stays too, and blocks as `skill.hand_written`. `--replace` drops it: move it into agent.md, a rule, a procedure or the team's lanes first.
+Rewrites SKILL.md from agent.md and the active records: the opening, the agent block (job, lane, never list, approvals, roles, skills, decider and voice) and the index of active rules and procedures. In a team brain: the roster and the active policies, then each member's lane rows. SKILL.md's front matter stays as written. Hand-written text anywhere else stays too, and blocks as `skill.hand_written`. `--replace` drops it: move it into agent.md, a rule, a procedure or the team's lanes first.
 
 ### brain check
 
@@ -279,7 +279,6 @@ Prints the version of `brain` and Python.
 | `agents` | team | `[]` | The roster: each agent brain's folder, from the repository's top. |
 | `domain` | team | | The word every member's name starts with, such as `acme`. A member without it warns. |
 | `known_gaps` | team | `[]` | Skill names agents load that no brain provides yet: a warning, not a block. |
-| `books` | team | | Each book source's list file, from the repository's top, such as `bambooks: tools/bambooks-books.txt`. One id per line. A line that starts with `#` is a comment. |
 | `pending_days` | both | 14 | Feedback pending longer warns. |
 | `checked_days` | both | 90 | An active rule not checked against its source for longer warns. |
 | `intake_days` | team | 14 | A pointer to the team with no intake for longer warns. |
@@ -303,7 +302,6 @@ Front matter, then a `## Voice` section.
 | `data`, `tools` | | The data and tools it may use. |
 | `skills` | | Skills it loads after its own brain: a brain's name, a path to a skill folder starting with `./`, `../`, `/` or `~`, or `<label>:<skill id>` for a skill from a source in its `skill_sources`. A relative path starts at the repository's top. |
 | `skill_sources` | | Where each `<label>:<skill id>` skill comes from, by label: `{mcp: <MCP server id>}` for skills an MCP server serves, or `{git: <repository URL or path>, commit: '<full 40-character commit>', path: <folder of the skills>}` to download them. See [Skills from outside the brains](#skills-from-outside-the-brains). |
-| `books` | | Books it reads, as `<source>:<book id>`. |
 | `mcp` | | MCP server ids `brain load` turns on for its sessions only, such as `[elevenlabs]`. Each id is defined on the machine, never in the brain. See [MCP servers for one agent](#mcp-servers-for-one-agent). |
 | `harness` | | The harness `brain load` starts: `claude`, `codex`, `cursor` or `grokbot`. Default `claude`. |
 | `decider` | yes | The role that approves changes to the brain and settles conflicts. |
@@ -353,7 +351,7 @@ A team brain holds feedback (each with `intake_of`), policies (a rule's fields, 
 2. **Take a snapshot.** It runs `git fetch` in that repository, then loads the remote's default branch: the remote's `HEAD`, else `main` or `master`. The fetch changes no working file and no branch. With no network, it warns (`load.not_fetched`) and uses the branch as last fetched. A repository with no remote default branch loads its working folder, with `load.no_snapshot`. `--checkout` loads the working folder on purpose, and asks before it goes on when the checkout is behind its upstream (`load.behind`). An answer other than yes, or no one to answer, refuses with exit 3.
 3. **Find the agent.** On a team, it matches `<who>` against the display name, then the brain name, then a word of the job. Two or more matches list them and exit 2. No match prints the roster and exits 2.
 4. **Resolve what it loads.** The agent's own brain always loads first, then each of its `skills`. It runs the load checks, each as a warning.
-5. **Start the harness** with one instruction: "You are <display name>. Before your first answer, read these skills in this order and follow them:", the full path of each SKILL.md, then one line per skill source, then one line per book source: "Your books from <source>: <ids>."
+5. **Start the harness** with one instruction: "You are <display name>. Before your first answer, read these skills in this order and follow them:", the full path of each SKILL.md, then one line per skill source.
    - Claude Code: `claude --plugin-dir <brain folder>` for each brain, `--plugin-dir <plugin folder>` for each git skill source, `--add-dir <folder>` for each plain skill folder outside the git repository of the folder you run it in, and `--append-system-prompt "<instruction>"`.
    - Codex: `codex -c developer_instructions="<instruction>"`. Codex has no plugin flag for one session, so the SKILL.md paths do the loading. Each git skill is a line of the instruction with its description and the full path of its SKILL.md, as a skill listing would show it.
    - Each server in agent.md's `mcp`: Claude Code gets `--mcp-config '{"mcpServers": {...}}'`; Codex gets `-c mcp_servers.<id>={...}`. See [MCP servers for one agent](#mcp-servers-for-one-agent).
@@ -408,7 +406,7 @@ A server with no definition on the machine warns (`load.mcp_missing`), one whose
 
 ### Snapshots
 
-A snapshot is one folder for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/` (or under `$XDG_CACHE_HOME`). Every session on that commit on the machine shares it. It holds every folder with a brain.yaml, each agent's relative skill paths and the team's book lists, from `git archive`: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
+A snapshot is one folder for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/` (or under `$XDG_CACHE_HOME`). Every session on that commit on the machine shares it. It holds every folder with a brain.yaml, and each agent's relative skill paths, from `git archive`: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
 
 - Its files are read-only, and `brain` refuses to write there (`brain.snapshot`). Change the brain on a branch in its repository.
 - Each load deletes old snapshots, but keeps the newest `snapshots_keep` (5) and every one loaded in the last `snapshots_days` (7). A session open longer than that can lose its snapshot to another session's cleanup.
@@ -455,7 +453,7 @@ In a team brain it also blocks:
 - a `lanes.md` owner not on the roster, and the same work twice;
 - a routine whose owner is not on the roster or whose procedure does not resolve;
 - team feedback whose `intake_of` does not resolve to an agent's record that points here;
-- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, a `<label>:<skill id>` whose label its `skill_sources` does not declare, and a malformed `skill_sources`; in its `books`: one not written `<source>:<id>`; in its `mcp`: an id that is not a server id, or that the machine's `mcp.toml` does not define.
+- in each agent's `skills`: a name no brain in the repository provides, unless `known_gaps` lists it, a path that is not a folder with a SKILL.md, a `<label>:<skill id>` whose label its `skill_sources` does not declare, and a malformed `skill_sources`; a `books` that names any book (an empty `books` only warns); in its `mcp`: an id that is not a server id, or that the machine's `mcp.toml` does not define.
 
 In an agent brain on a team, it blocks a routine, a `lane`, a team that is not in the repository or does not list the agent, and a `brain:` pointer outside the team.
 
@@ -464,7 +462,7 @@ It warns on:
 - a brain with no take-feedback procedure;
 - feedback pending past `pending_days`, an active rule not checked within `checked_days`, and a rule with `rests_on` but no `checked` date;
 - a SKILL.md over about 5,000 tokens;
-- on a team: a member whose name does not start with `domain`, an agent with no lane, a routine whose owner owns no lane or does not run its procedure, a pointer to the team with no intake after `intake_days`, a loaded name in `known_gaps`, a skill folder whose SKILL.md names another skill, a book not in its source's list, a book list that cannot be read, and a book source with no list.
+- on a team: a member whose name does not start with `domain`, an agent with no lane, a routine whose owner owns no lane or does not run its procedure, a pointer to the team with no intake after `intake_days`, a loaded name in `known_gaps`, a skill folder whose SKILL.md names another skill, and a `books` left in its brain.yaml.
 
 ## Change a check's level
 
@@ -479,7 +477,7 @@ Change a level only when the brain has a real reason the check does not fit, and
 
 ## Format and upgrades
 
-brain.yaml's `format` says which file layout a brain uses. This release reads and writes format 3: the team's roster in `agents:`, and agent.md's `skills:` and `books:`.
+brain.yaml's `format` says which file layout a brain uses. This release reads and writes format 3: the team's roster in `agents:`, and agent.md's `skills:`. This release no longer reads `books`: agents load skills only. A `books` left in an agent.md or a team's brain.yaml warns, and blocks when an agent.md's list names a book, so no load is dropped silently.
 
 - An older brain blocks with `brain.format_old`. Its fix says what to move, then run `brain index --replace`.
 - A newer brain is refused with `brain.format_newer`: upgrade `brain`.

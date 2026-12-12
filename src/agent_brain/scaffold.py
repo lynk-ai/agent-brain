@@ -165,7 +165,7 @@ def set_disposition(brain: Brain, feedback_id: str, disposition: str, reason: st
     if fb.meta.get("disposition") == "kept" and as_list(fb.meta.get("kept_in")):
         raise BrainError(Finding("feedback.linked", feedback_id, "It is linked to records.", f"Run brain unlink {feedback_id} <record> for each one first."))
     if disposition == "elsewhere" and not pointers:
-        raise BrainError(Finding("feedback.elsewhere_pointer", feedback_id, "elsewhere needs where the lesson lives.", "Pass --to <kind>:<name>, with kind brain, plugin, book or doc, such as --to plugin:lynk-for-analyst."), outcome="error")
+        raise BrainError(Finding("feedback.elsewhere_pointer", feedback_id, "elsewhere needs where the lesson lives.", "Pass --to <kind>:<name>, with kind brain, plugin, skill or doc, such as --to plugin:lynk-for-analyst."), outcome="error")
     if pointers and disposition != "elsewhere":
         raise BrainError(Finding("feedback.pointer_not_elsewhere", feedback_id, "--to is only for elsewhere.", "Leave out --to."), outcome="error")
     from .checks import pointer_problem

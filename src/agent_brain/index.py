@@ -39,9 +39,8 @@ def render_agent(records: Records, team: str | None = None, lanes: list[str] | N
         values = list(lanes or []) if team and key == "lane" else items(meta.get(key))
         if values:
             lines += [f"**{label}:**", *[f"- {v}" for v in values], ""]
-    for label, key in (("Your skills", "skills"), ("Your books", "books")):
-        if items(meta.get(key)):
-            lines += [f"**{label}:**", *[f"- {v}" for v in items(meta.get(key))], ""]
+    if items(meta.get("skills")):
+        lines += ["**Your skills:**", *[f"- {v}" for v in items(meta.get("skills"))], ""]
     if meta.get("decider"):
         lines += [f"**Decider:** {meta['decider']}, who approves changes to this brain and settles conflicts.", ""]
     voice = (agent.sections.get("Voice", "") if agent else "").strip().splitlines()

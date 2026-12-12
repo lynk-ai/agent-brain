@@ -502,7 +502,6 @@ def remove(crew: Brain, name: str, choices: dict[str, str]) -> list[str]:
 class Loads:
     brain: str
     skills: tuple[str, ...]
-    books: tuple[str, ...]
     mcp: tuple[str, ...] = ()
 
     @property
@@ -517,7 +516,7 @@ class Loads:
 
 
 def loads_of(agent: Brain, meta: dict) -> Loads:
-    return Loads(agent.name, tuple(str(s) for s in names_in(meta.get("skills"))), tuple(str(b) for b in names_in(meta.get("books"))), tuple(names_in(meta.get("mcp"))))
+    return Loads(agent.name, tuple(str(s) for s in names_in(meta.get("skills"))), tuple(names_in(meta.get("mcp"))))
 
 
 def names_in(value) -> list:
@@ -545,7 +544,6 @@ class Skill:
 class LoadCheck:
     findings: list[Finding]
     resolved: list[Skill]
-    unchecked: list[str]
     # Each (label, skill id) from a source the agent's skill_sources declares.
     outside: list[tuple[str, str]] = None
 
@@ -576,7 +574,7 @@ def skill_name(skill_file: Path) -> str | None:
     return name if isinstance(name, str) else None
 
 
-def team_settings(team: Brain) -> tuple[set[str], dict[str, str], list[Finding]]:
+def team_settings(team: Brain) -> tuple[set[str], list[Finding]]:
     problems = []
     if "skill_sources" in team.config:
         # Each agent states where its own skills come from; a brain.yaml's list is not read.
@@ -585,31 +583,21 @@ def team_settings(team: Brain) -> tuple[set[str], dict[str, str], list[Finding]]
     if not isinstance(gaps, list) or not all(isinstance(g, str) for g in gaps):
         problems.append(Finding("brain.config", f"{team.name}/brain.yaml", "known_gaps must be a list of skill or brain names.", "Write known_gaps: [<name>, <name>]."))
         gaps = []
-    books = team.config.get("books") or {}
-    if not isinstance(books, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in books.items()):
-        problems.append(Finding("brain.config", f"{team.name}/brain.yaml", "books must map each book source to its list file.", "Write books: {<source>: <list file from the repository's top folder>}."))
-        books = {}
-    return set(gaps), books, problems
-
-
-def book_ids(path: Path) -> set[str] | None:
-    try:
-        lines = path.read_text().splitlines()
-    except OSError:
-        return None
-    return {line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")}
+    if "books" in team.config:
+        # Agents load skills only; nothing reads a book list any more.
+        problems.append(Finding("brain.books_removed", f"{team.name}/brain.yaml", "brain.yaml's books is not read: agents load skills, not books.", "Delete books from brain.yaml, and the list files it names.", "warn"))
+    return set(gaps), problems
 
 
 def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dict[str, Brain] | None = None, lists: dict | None = None) -> LoadCheck:
     # Shared by brain load, where each finding is a warning, and brain check on the team.
     provided = provided if provided is not None else {b.name: b for b in brains_in(repo)}
     lists = lists if lists is not None else {}
-    gaps, books, _ = team_settings(team)
+    gaps, _ = team_settings(team)
     findings: list[Finding] = []
     where = str(agent.agent_file.resolve().relative_to(repo.resolve()))
     loads = loads_of(agent, meta)
     resolved: list[Skill] = []
-    unchecked: list[str] = []
     for name in loads.brains:
         if is_path(name):
             folder = skill_folder(name, repo)
@@ -644,39 +632,21 @@ def check_loads(team: Brain, agent: Brain, meta: dict, repo: Path, provided: dic
             findings.append(Finding("load.skill_source_unknown", where, f"{agent.name} loads {source}:{sid}, but its agent.md declares no skill source {source}.", f"Add {source} to skill_sources in agent.md, as mcp: <server id> or git: <repository> with its commit, or fix the label."))
         else:
             outside.append((source, sid))
-    for entry in loads.books:
-        source, _, bid = entry.rpartition(":")
-        if not source or not bid:
-            findings.append(Finding("load.bad_book", where, f"The book {entry!r} is not written <source>:<book id>.", "Write it as <source>:<book id>."))
-            continue
-        if source not in books:
-            unchecked.append(source)
-            continue
-        if source not in lists:
-            lists[source] = book_ids(repo / books[source])
-        if lists[source] is None:
-            findings.append(Finding("load.book_list_missing", where, f"The book list for {source}, {books[source]}, cannot be read.", f"Fix books: in {team.name}'s brain.yaml, or add the file.", "warn"))
-        elif bid not in lists[source]:
-            findings.append(Finding("load.book_unlisted", where, f"{agent.name} loads the book {entry}, which is not in {books[source]}.", f"Fix the id in agent.md, or add it to {books[source]}.", "warn"))
     if loads.mcp:
         if "mcp" not in lists:
             lists["mcp"] = mcp.definitions()[0]
         findings += mcp.check_ids(list(loads.mcp), lists["mcp"], agent.name, where)
-    return LoadCheck(findings, resolved, list(dict.fromkeys(unchecked)), outside)
+    return LoadCheck(findings, resolved, outside)
 
 
 def check_team_loads(team: Brain, agents: dict[str, Brain], repo: Path) -> list[Finding]:
     provided = {b.name: b for b in brains_in(repo)}
     lists: dict = {}
-    _, _, findings = team_settings(team)
-    unchecked: list[str] = []
+    _, findings = team_settings(team)
     for name, agent in sorted(agents.items()):
         agent_record = load(agent).agent
         if agent_record is None:
             continue
         result = check_loads(team, agent, agent_record.meta, repo, provided, lists)
         findings += result.findings
-        unchecked += result.unchecked
-    for source in dict.fromkeys(unchecked):
-        findings.append(Finding("load.no_book_list", "brain.yaml", f"No book list for {source}, so its book ids are not checked.", f"Name its list file: books: {{{source}: <file from the repository's top folder>}}.", "warn"))
     return findings

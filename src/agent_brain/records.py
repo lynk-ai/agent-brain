@@ -124,7 +124,6 @@ AGENT = Kind(
         "skills": Field("list", required=False, fix="List brain or skill names, paths that start with ./, ../, / or ~, or <label>:<skill id> for a skill from a source in skill_sources."),
         # Where each <label>:<skill id> skill comes from: {<label>: {mcp: <server id>}} or {<label>: {git: <repository>, commit: <full commit>, path: <folder>}}.
         "skill_sources": Field("any", required=False, fix="Map each label to {mcp: <MCP server id>} or {git: <repository URL or path>, commit: '<full 40-character commit>', path: <folder>}."),
-        "books": Field("list", required=False, fix="List books as <source>:<book id>."),
         # MCP server ids brain load turns on for this agent's session only; each is defined on the machine, not here.
         "mcp": Field("list", required=False, fix="List MCP server ids, such as elevenlabs."),
         "decider": Field("line"),

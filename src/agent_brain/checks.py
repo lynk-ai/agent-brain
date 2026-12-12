@@ -59,7 +59,7 @@ def check_format(brain: Brain) -> list[Finding]:
     version = brain.config.get("format", 1)
     if version == FORMAT:
         return []
-    moves = "list the agent brains' folders in agents:, delete references/agents/, and set format: 3" if brain.is_team else "move agent.md's loads to skills: and books:, and set format: 3"
+    moves = "list the agent brains' folders in agents:, delete references/agents/, and set format: 3" if brain.is_team else "move agent.md's loads to skills:, and set format: 3"
     return [Finding("brain.format_old", "brain.yaml", f"brain.yaml is format {version}; this brain reads format {FORMAT}.", f"In this brain: {moves}. Then run brain index --replace.")]
 
 
@@ -95,7 +95,13 @@ def check_record(brain: Brain, record: Record, kind: Kind) -> list[Finding]:
     where = brain.rel(record.path)
     for key in record.meta:
         if key == "loads" and kind is AGENT:
-            findings.append(Finding("agent.loads_removed", where, "agent.md has loads, which this CLI no longer reads.", "Move loads.skills to skills: and loads.books to books:, and delete loads. The agent's own brain always loads first."))
+            findings.append(Finding("agent.loads_removed", where, "agent.md has loads, which this CLI no longer reads.", "Move loads.skills to skills:, and delete loads. The agent's own brain always loads first."))
+        elif key == "books" and kind is AGENT:
+            # Agents load skills only. An empty list is left over and harmless; a full one would silently stop loading.
+            if record.meta[key]:
+                findings.append(Finding("agent.books_removed", where, "agent.md has books, which this CLI no longer loads.", "List each one in skills: as <label>:<skill id>, with its label in skill_sources, then delete books."))
+            else:
+                findings.append(Finding("agent.books_removed", where, "agent.md has books: [], which this CLI no longer reads.", "Delete books.", WARN))
         elif key not in kind.fields:
             findings.append(Finding("record.unknown_field", where, f"{kind.name} has no field {key!r}.", f"Use only: {', '.join(kind.fields)}."))
     for key, spec in kind.fields.items():
@@ -148,6 +154,10 @@ def check_links(brain: Brain, records: Records, repo: Path | None = None) -> lis
             if target_ref == "agent" and not brain.is_team:
                 continue
             if fb.meta.get("disposition") == "elsewhere":
+                if target_ref.startswith("book:"):
+                    # Written before agents loaded skills only: still says where the lesson went, so it only warns.
+                    findings.append(Finding("feedback.book_pointer", where, f"kept_in names {target_ref!r}; books are now skills.", "Write it as skill:<label>:<skill id>, or skill:<skill id>.", WARN))
+                    continue
                 problem = pointer_problem(brain, target_ref, repo)
                 if problem:
                     findings.append(Finding("feedback.elsewhere_pointer", where, problem, POINTER_FIX))
@@ -324,16 +334,16 @@ def check_text(brain: Brain) -> list[Finding]:
                 findings.append(Finding("data.personal", where, "It looks like a card number.", "Replace it with [card removed]."))
             for name in harness_names:
                 if name in line:
-                    findings.append(Finding("core.harness_name", where, f"The core names {name!r}, a harness detail.", "Keep harness details out of the skill: the harness is agent.md's harness field, and harness knowledge belongs in a book."))
+                    findings.append(Finding("core.harness_name", where, f"The core names {name!r}, a harness detail.", "Keep harness details out of the skill: the harness is agent.md's harness field, and harness knowledge belongs in a skill."))
     return findings
 
 
-POINTER_KINDS = ("brain", "plugin", "book", "doc")
-POINTER_FIX = "Run brain feedback set <id> elsewhere --to <kind>:<name> --reason \"<why>\", with kind brain, plugin, book or doc."
+POINTER_KINDS = ("brain", "plugin", "skill", "doc")
+POINTER_FIX = "Run brain feedback set <id> elsewhere --to <kind>:<name> --reason \"<why>\", with kind brain, plugin, skill or doc."
 
 
 def pointer_problem(brain: Brain, pointer: str, repo: Path | None = None) -> str:
-    # A lesson kept elsewhere names where: a brain or plugin in this repository, a book, or a file (doc) here.
+    # A lesson kept elsewhere names where: a brain or plugin in this repository, a skill, or a file (doc) here.
     kind, _, target = pointer.partition(":")
     if kind not in POINTER_KINDS or not target:
         return f"kept_in names {pointer!r}; an elsewhere pointer is <kind>:<name>."

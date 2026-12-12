@@ -46,7 +46,7 @@ A team brain has the same shape, with `policies/`, `routines/`, `feedback/`, `to
 
 ## What you edit, and what brain writes
 
-**You edit `agent.md`.** It is the agent's record: its job, what it owns, what it must never do, what needs approval, its harness, the skills and books it loads, its decider and its voice. `brain init` writes it with `TODO:` placeholders, and you fill them in.
+**You edit `agent.md`.** It is the agent's record: its job, what it owns, what it must never do, what needs approval, its harness, the skills it loads, its decider and its voice. `brain init` writes it with `TODO:` placeholders, and you fill them in.
 
 **You add records with `brain` commands:** `brain feedback add`, `brain new rule`, `brain link` and `brain set-status`. Each command writes the Markdown file and keeps every link two-way. You can edit a record's text by hand afterwards.
 

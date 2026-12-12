@@ -74,7 +74,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.8.0'
+      - run: uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.9.0'
       - run: brain check --all
 ```
 

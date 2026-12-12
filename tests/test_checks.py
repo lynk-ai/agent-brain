@@ -246,9 +246,14 @@ def test_elsewhere_names_where_the_lesson_lives(brain):
         scaffold.set_disposition(brain, fid, "elsewhere", "lives in the plugin")
     with pytest.raises(BrainError):
         scaffold.set_disposition(brain, fid, "elsewhere", "lives in the plugin", ["plugin:nope"])
-    record = scaffold.set_disposition(brain, fid, "elsewhere", "lives in the plugin", ["plugin:acme-for-writer", "book:write-help-articles"])
-    assert record.meta["kept_in"] == ["plugin:acme-for-writer", "book:write-help-articles"]
+    with pytest.raises(BrainError):
+        scaffold.set_disposition(brain, fid, "elsewhere", "lives in the plugin", ["book:write-help-articles"])
+    record = scaffold.set_disposition(brain, fid, "elsewhere", "lives in the plugin", ["plugin:acme-for-writer", "skill:library:write-help-articles"])
+    assert record.meta["kept_in"] == ["plugin:acme-for-writer", "skill:library:write-help-articles"]
     assert codes(brain) == []
+    set_meta(brain.references / "feedback" / f"{fid}.md", kept_in=["book:write-help-articles"])
+    found = [f for f in checks.run(find(brain.root)) if f.code == "feedback.book_pointer"]
+    assert found and found[0].level == "warn" and "feedback.elsewhere_pointer" not in codes(brain)
     set_meta(brain.references / "feedback" / f"{fid}.md", kept_in=[])
     assert "feedback.elsewhere_pointer" in codes(brain)
 

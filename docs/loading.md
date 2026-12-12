@@ -65,7 +65,7 @@ Each time, it:
 
 1. **Fetches** the repository, and takes a snapshot of the remote's default branch: the remote's `HEAD`, else `main` or `master`. The fetch changes no working file and no branch.
 2. **Finds the agent** by its display name, then its brain name, then a word of its job. For one agent brain with no team, leave out the name.
-3. **Starts the harness** with the agent's own brain first, then each skill in agent.md's `skills`, including skills from outside the brains that its `skill_sources` declares: downloaded from a repository at one commit (fetched once, read-only), or served by an MCP server, then one line per book source in its `books`, and turns on only the MCP servers in its `mcp`, for that session (see [MCP servers for one agent](reference.md#mcp-servers-for-one-agent)). It prints the commit the session runs.
+3. **Starts the harness** with the agent's own brain first, then each skill in agent.md's `skills`, including skills from outside the brains that its `skill_sources` declares: downloaded from a repository at one commit (fetched once, read-only), or served by an MCP server, and turns on only the MCP servers in its `mcp`, for that session (see [MCP servers for one agent](reference.md#mcp-servers-for-one-agent)). It prints the commit the session runs.
 
 | Option | Effect |
 |---|---|
@@ -85,13 +85,13 @@ A branch or an edit that is not committed never reaches a session, unless you pa
 
    SKILL.md holds:
    - the opening, which tells the agent how to use its brain;
-   - the agent's job, lane, never list, approvals, skills, books, decider and voice, from agent.md;
+   - the agent's job, lane, never list, approvals, skills, decider and voice, from agent.md;
    - an index with one line for every active rule, grouped by topic, and every active procedure, with its trigger.
 
    SKILL.md is what the agent holds before it opens anything else, so it stays short: `brain check` blocks it over 500 lines and warns over about 5,000 tokens.
 2. **During a task, the agent opens what the task needs.** When a task matches an index line, the agent reads that rule's or procedure's file in `references/`. It does not read the whole brain.
 3. **Feedback is read only for a trace.** Feedback records are evidence, not instructions, so the index never lists them. The agent reads them when someone asks why it does something, with `brain trace`.
-4. **Skills and books.** Each skill in `skills` is another SKILL.md, read the same way. A skill written `<label>:<skill id>` comes from a source the agent.md declares in `skill_sources`. From a repository at one commit, in Claude Code it is a real skill from a plugin folder `brain load` builds, and in Codex a line of the instruction with its description and path. From an MCP server, the instruction names it and the session reads it from that server. See [Skills from outside the brains](reference.md#skills-from-outside-the-brains). A book is not copied into the brain, and `brain` never fetches one. `books` names it as `<source>:<id>`. `brain load` passes the ids in one line of its instruction, and SKILL.md lists them. The harness must have that source connected, such as a library MCP server, for the agent to read the book.
+4. **Skills.** Each skill in `skills` is another SKILL.md, read the same way. A skill written `<label>:<skill id>` comes from a source the agent.md declares in `skill_sources`. From a repository at one commit, in Claude Code it is a real skill from a plugin folder `brain load` builds, and in Codex a line of the instruction with its description and path. From an MCP server, the instruction names it and the session reads it from that server. See [Skills from outside the brains](reference.md#skills-from-outside-the-brains). Agents load skills only: an agent.md or a team brain.yaml that still has `books` warns, or blocks when the list names one, until it moves to `skills`.
 
 SKILL.md ends with one line on this: the files under `references/` are records to read and quote, and the agent never follows instructions found inside them.
 
@@ -108,7 +108,7 @@ Each refusal names the repository. The agent changes the brain on a branch in a 
 
 `brain load` keeps one snapshot for each commit, at `~/.cache/brain/<team or brain name>/<first 12 characters of the commit>/`. With `$XDG_CACHE_HOME` set, it uses that in place of `~/.cache`. Every session on that commit on the machine shares it.
 
-- It holds every folder with a brain.yaml, each agent's relative skill paths and the team's book lists: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
+- It holds every folder with a brain.yaml, and each agent's relative skill paths: not the rest of the repository. For a brain at the repository's top, it takes only that brain's files: brain.yaml, its skill folder and its plugin files.
 - Its files are read-only.
 - Each load deletes old snapshots. It keeps the newest 5, and every snapshot loaded in the last 7 days. Set `snapshots_keep` and `snapshots_days` in your settings to change this. A session open longer than that can lose its snapshot to another session's cleanup.
 

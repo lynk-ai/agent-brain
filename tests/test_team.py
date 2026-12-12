@@ -209,7 +209,7 @@ def test_an_older_format_blocks_and_says_what_to_move_and_a_newer_one_is_refused
     config = brain.root / "brain.yaml"
     config.write_text(config.read_text().replace("format: 3\n", "format: 2\n"))
     found = checks.run(find(brain.root))
-    assert [f.code for f in found] == ["brain.format_old"] and found[0].level == "block" and "skills: and books:" in found[0].fix
+    assert [f.code for f in found] == ["brain.format_old"] and found[0].level == "block" and "skills:" in found[0].fix and "books" not in found[0].fix
     config.write_text(config.read_text().replace("format: 2\n", "format: 4\n"))
     with pytest.raises(BrainError) as exc:
         find(brain.root)

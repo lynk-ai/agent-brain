@@ -7,7 +7,7 @@ This page builds one agent's brain end to end, then turns a correction into a ru
 You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git.
 
 ```sh
-uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.8.0'
+uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.9.0'
 brain version
 ```
 
@@ -50,7 +50,6 @@ anti_jobs:
 decider: support lead
 harness: claude
 skills: []
-books: []
 ---
 ## Voice
 
@@ -168,7 +167,7 @@ Not every piece of feedback becomes a new rule:
 
 - **An active rule already says it:** `brain link <feedback> rules/<id>`. The rule failed once, so tell the decider.
 - **A one-time request with no lasting lesson:** `brain feedback set <feedback> one-off --reason "<why>"`.
-- **The lesson belongs in another brain, a plugin, a book or a doc:** `brain feedback set <feedback> elsewhere --to brain:<name> --reason "<why>"`.
+- **The lesson belongs in another brain, a plugin, a skill or a doc:** `brain feedback set <feedback> elsewhere --to brain:<name> --reason "<why>"`.
 - **Not sure yet:** `brain feedback set <feedback> pending --reason "<what is unclear>"`. It warns after 14 days.
 - **Not a real correction:** `brain feedback set <feedback> declined --reason "<why>"`.
 
