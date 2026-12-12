@@ -84,13 +84,11 @@ def test_brain_refuses_to_write_in_a_snapshot_and_says_where_to_change_it(clone,
     assert code != 0 and "[brain.snapshot]" in out and "on a branch" in out
 
 
-def test_a_path_load_and_the_book_lists_are_in_the_snapshot(crew, repo, cache, tmp_path_factory, capsys):
+def test_a_path_load_is_in_the_snapshot(crew, repo, cache, tmp_path_factory, capsys):
     style = repo / "skills" / "style"
     style.mkdir(parents=True)
     (style / "SKILL.md").write_text("---\nname: style\ndescription: House style.\n---\nWrite plainly.\n")
-    (repo / "books.txt").write_text("plain-words\n")
-    (crew.root / "brain.yaml").write_text((crew.root / "brain.yaml").read_text() + "books:\n  lib: books.txt\n")
-    set_agent(repo, "triage", skills=["acme-support", "./skills/style"], books=["lib:plain-words"])
+    set_agent(repo, "triage", skills=["acme-support", "./skills/style"])
     git(repo, "add", "-A")
     git(repo, *COMMIT, "-m", "team")
     remote = tmp_path_factory.mktemp("remote") / "acme.git"
@@ -101,7 +99,6 @@ def test_a_path_load_and_the_book_lists_are_in_the_snapshot(crew, repo, cache, t
     folder = cache / head(clone)[:12]
     assert code == 0 and data["findings"] == []
     assert f"{(folder / 'skills' / 'style').resolve()}/SKILL.md" in data["value"]["instruction"]
-    assert (folder / "books.txt").is_file()
 
 
 def test_with_no_remote_the_working_folder_loads_with_a_warning(crew, repo, cache, capsys):

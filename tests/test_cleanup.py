@@ -40,15 +40,26 @@ def test_a_roster_file_left_from_format_2_blocks(acme):
     assert "record.unknown_type" in codes(acme)
 
 
-def test_agent_md_takes_skills_and_books_and_the_skill_lists_them(brain):
+def test_agent_md_takes_skills_and_the_skill_lists_them(brain):
     record = load(brain).agent
     record.meta["skills"] = ["./skills/style", "support-team"]
-    record.meta["books"] = ["bambooks:write-a-reply"]
     write_record(record)
     index.write(brain, load(brain))
     text = brain.skill_file.read_text()
-    assert "**Your skills:**\n- ./skills/style\n- support-team" in text and "**Your books:**\n- bambooks:write-a-reply" in text
+    assert "**Your skills:**\n- ./skills/style\n- support-team" in text and "book" not in text.lower()
     assert codes(brain) == []
+
+
+def test_books_in_agent_md_warn_when_empty_and_block_when_they_name_a_book(brain):
+    record = load(brain).agent
+    record.meta["books"] = []
+    write_record(record)
+    found = [f for f in checks.run(find(brain.root)) if f.code == "agent.books_removed"]
+    assert found and found[0].level == "warn" and "record.unknown_field" not in codes(brain)
+    record.meta["books"] = ["bambooks:write-a-reply"]
+    write_record(record)
+    found = [f for f in checks.run(find(brain.root)) if f.code == "agent.books_removed"]
+    assert found and found[0].level == "block" and "skills:" in found[0].fix
 
 
 def test_loads_in_agent_md_blocks_and_says_where_to_move_it(brain):

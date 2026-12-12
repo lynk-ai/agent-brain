@@ -94,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     fp.add_argument("id")
     fp.add_argument("disposition", choices=("pending", "one-off", "elsewhere", "declined"))
     fp.add_argument("--reason", default="")
-    fp.add_argument("--to", action="append", default=[], metavar="KIND:NAME", help="for elsewhere: where the lesson lives, as brain:, plugin:, book: or doc:<path>; repeat for more")
+    fp.add_argument("--to", action="append", default=[], metavar="KIND:NAME", help="for elsewhere: where the lesson lives, as brain:, plugin:, skill: or doc:<path>; repeat for more")
     fp = fsub.add_parser("list", help="List feedback.", parents=[common])
     fp.set_defaults(handler=cmd_feedback_list, command="feedback list")
     fp.add_argument("--pending", action="store_true", help="only feedback that is new or pending")
@@ -532,10 +532,9 @@ def cmd_load(args) -> Result:
     if member.brain is None:
         raise BrainError(Finding("team.source_missing", member.name, f"{member.name}'s source is not an agent brain with an agent.md.", "Fix its folder in agents: in the team's brain.yaml."), outcome="error")
     lines.append(f"  agent: {member.display_name} ({member.name})")
-    _, _, problems = team.team_settings(crew)
+    _, problems = team.team_settings(crew)
     checked = team.check_loads(crew, member.brain, member.meta, repo)
     warnings += [Finding(f.code, f.file, f.message, f.fix, WARN) for f in [*problems, *checked.findings]]
-    lines += [f"  books from {source} are not checked: {crew.name}'s brain.yaml names no list for them" for source in checked.unchecked]
     chosen = args.harness or member.meta.get("harness") or loading.DEFAULT_HARNESS
     loads = team.loads_of(member.brain, member.meta)
     skills = checked.resolved
@@ -550,7 +549,7 @@ def cmd_load(args) -> Result:
     lines += [f"  skill: {s.source}:{s.id} at {pinned[s.source].commit[:12]}, from {s.folder}" for s in found]
     lines += [f"  skill: {s.source}:{s.id}, from the MCP server {s.server}" for s in served]
     as_plugins = chosen in adapters.PLUGIN_DIRS
-    text = loading.instruction(member.display_name, [s.skill_file for s in skills], loads.books, found, listed=not as_plugins, served=served)
+    text = loading.instruction(member.display_name, [s.skill_file for s in skills], found, listed=not as_plugins, served=served)
     plain = [s.folder for s in skills if s.plugin is None]
     plugin_dirs = [s.plugin for s in skills if s.plugin] + (outside_skills.plugins(found) if as_plugins else [])
     ids = [sid for sid in loads.mcp if isinstance(sid, str) and mcp.ID.fullmatch(sid)]

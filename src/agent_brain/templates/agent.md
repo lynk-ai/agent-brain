@@ -11,7 +11,6 @@ needs_approval: []
 data: []
 tools: []
 skills: []
-books: []
 mcp: []
 decider: "TODO: the role that settles conflicts and approves changes to the brain"
 roles: {}

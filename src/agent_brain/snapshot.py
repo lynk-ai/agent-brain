@@ -86,7 +86,7 @@ def inside(path: str) -> str | None:
 
 
 def extra_paths(folder: Path) -> list[str]:
-    # Each agent's path loads and the team's book lists, so every agent of this commit loads from one snapshot.
+    # Each agent's path loads, so every agent of this commit loads from one snapshot.
     from . import team
     from .brain import find_all
     from .records import load as load_records
@@ -94,8 +94,6 @@ def extra_paths(folder: Path) -> list[str]:
     wanted: list[str] = []
     for brain in find_all(folder):
         if brain.is_team:
-            _, books, _ = team.team_settings(brain)
-            wanted += [p for p in (inside("./" + v) for v in books.values()) if p]
             continue
         record = load_records(brain).agent if brain.agent_file.is_file() else None
         if record is None:
