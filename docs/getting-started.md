@@ -8,7 +8,18 @@ You need Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and git.
 
 ```sh
 uv tool install 'agent-brain @ git+https://github.com/lynk-ai/agent-brain@v0.9.0'
+```
+
+Check that your terminal finds it:
+
+```sh
 brain version
+```
+
+If it says `command not found: brain` or `brain: command not found`, the install worked, but the folder uv puts commands in is not on your `PATH` yet. Run this once, then open a new terminal, go back to your project's folder and run `brain version` again:
+
+```sh
+uv tool update-shell
 ```
 
 ## 2. Create the brain
@@ -103,7 +114,7 @@ brain feedback add --project brains/support-writer \
 ok: Feedback 2026-11-21-never-promise-a-refund-date written. Decide it in this turn.
 ```
 
-The record's id is its date and the words of its name. Until it is decided, `brain check` blocks with `feedback.undecided`.
+The record's id is its date and the words of its name, so yours starts with today's date, not `2026-11-21`. Until it is decided, `brain check` blocks with `feedback.undecided`.
 
 **Turn it into a rule.** Write the rule's sections in a file, `rule.md`:
 
@@ -122,12 +133,14 @@ The support lead, on ticket 4121: "Don't promise dates for refunds. Finance sets
 2. Write that finance confirms the date by email.
 ```
 
+Then create the rule from that file. `--feedback` takes the record's id. `$(date +%F)` fills in today's date; if you recorded the feedback on another day, put the id that `brain feedback add` printed.
+
 ```sh
 brain new rule no-refund-dates --project brains/support-writer \
   --name "Never promise a refund date." \
   --description "A reply never names a date or number of days for a refund; finance confirms it." \
   --scope "Every reply that mentions a refund." \
-  --topic working-with-others --feedback 2026-11-21-never-promise-a-refund-date --body-file rule.md
+  --topic working-with-others --feedback "$(date +%F)-never-promise-a-refund-date" --body-file rule.md
 ```
 
 The rule starts as `proposed`, linked to the feedback both ways, and the feedback is marked `kept`.
