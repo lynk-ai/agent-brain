@@ -40,6 +40,8 @@ brain install --project brains/support-writer --harness claude
 brain hooks install --project brains/support-writer --harness claude
 ```
 
+If your terminal can't find `brain` after the install, run `uv tool update-shell` once and open a new terminal.
+
 The next Claude Code session in this project can use Mila's brain, and checks it at the end of every turn. [Getting started](docs/getting-started.md) walks through every step, then teaches the agent its first rule.
 
 ## Documentation
