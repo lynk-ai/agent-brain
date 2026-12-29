@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -122,6 +123,72 @@ def test_prune_keeps_the_newest_and_the_recent_snapshots(cache, monkeypatch, tmp
     removed = snapshot.prune(cache, cache / "h")
     assert sorted(p.name for p in removed) == ["g", "i"]
     assert sorted(p.name for p in cache.iterdir() if p.is_dir()) == ["a", "b", "c", "d", "e", "f", "h"]
+
+
+@pytest.fixture
+def old(cache, monkeypatch, tmp_path_factory) -> Path:
+    # One snapshot nobody used for 30 days, read-only as brain load leaves it, and settings that keep none.
+    config = tmp_path_factory.mktemp("settings") / "config.toml"
+    config.write_text("snapshots_keep = 0\n")
+    monkeypatch.setenv("BRAIN_CONFIG", str(config))
+    folder = cache / "old"
+    (folder / "brains").mkdir(parents=True)
+    (folder / "brains" / "SKILL.md").write_text("Old.\n")
+    snapshot.used(folder).touch()
+    long_ago = time.time() - 30 * 86400
+    os.utime(snapshot.used(folder), (long_ago, long_ago))
+    os.utime(folder, (long_ago, long_ago))
+    snapshot.lock(folder)
+    return folder
+
+
+@pytest.mark.parametrize("step", ["its age is read", "it is made writable", "it is deleted", "a file in it is deleted"])
+def test_prune_goes_on_when_another_load_removes_the_same_snapshot(old, cache, monkeypatch, step):
+    used, walk, rmtree, unlink = snapshot.used, os.walk, shutil.rmtree, os.unlink
+
+    def other_load():
+        monkeypatch.undo()
+        subprocess.run(["chmod", "-R", "u+w", str(old)], check=True)
+        rmtree(old)
+        used(old).unlink()
+
+    def used_then_gone(folder):
+        other_load()
+        return used(folder)
+
+    def walk_then_gone(folder, **kwargs):
+        for found in walk(folder, **kwargs):
+            if old.exists():
+                other_load()
+            yield found
+
+    def gone_then_rmtree(folder, **kwargs):
+        other_load()
+        rmtree(folder, **kwargs)
+
+    def unlink_twice(path, **kwargs):
+        unlink(path, **kwargs)
+        unlink(path, **kwargs)
+
+    if step == "its age is read":
+        monkeypatch.setattr(snapshot, "used", used_then_gone)
+    elif step == "it is made writable":
+        monkeypatch.setattr(os, "walk", walk_then_gone)
+    elif step == "it is deleted":
+        monkeypatch.setattr(shutil, "rmtree", gone_then_rmtree)
+    else:
+        monkeypatch.setattr(os, "unlink", unlink_twice)
+    snapshot.prune(cache, cache / "current")
+    assert not old.exists()
+
+
+def test_prune_still_fails_when_it_may_not_delete(old, cache):
+    cache.chmod(0o555)
+    try:
+        with pytest.raises(PermissionError):
+            snapshot.prune(cache, cache / "current")
+    finally:
+        cache.chmod(0o755)
 
 
 def test_a_brain_at_the_repository_top_loads_from_its_snapshot(tmp_path_factory, cache, capsys, monkeypatch):

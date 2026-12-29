@@ -3,6 +3,7 @@ import shutil
 import stat
 import subprocess
 import time
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -131,10 +132,17 @@ def lock(folder: Path) -> None:
     folder.chmod(folder.stat().st_mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
 
 
+def pass_if_gone(_function, _path, failure) -> None:
+    if not isinstance(failure[1], FileNotFoundError):
+        raise failure[1]
+
+
 def remove(folder: Path) -> None:
-    for top, dirs, _ in os.walk(folder):
-        Path(top).chmod(Path(top).stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
-    shutil.rmtree(folder)
+    # Another load may be removing the same folder, so a part that is already gone is fine; any other error is raised.
+    for top, _, _ in os.walk(folder):
+        with suppress(FileNotFoundError):
+            Path(top).chmod(Path(top).stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
+    shutil.rmtree(folder, onerror=pass_if_gone)
 
 
 def build(repo: Path, ref: str, commit: str, folder: Path) -> None:
@@ -170,6 +178,14 @@ def used(folder: Path) -> Path:
     return folder.parent / f"{folder.name}.used"
 
 
+def last_used(folder: Path) -> float | None:
+    # None: another load removed the snapshot meanwhile.
+    for path in (used(folder), folder):
+        with suppress(FileNotFoundError):
+            return path.stat().st_mtime
+    return None
+
+
 def setting(name: str, default: int) -> int:
     value = settings.read().get(name)
     return value if isinstance(value, int) and value >= 0 else default
@@ -178,13 +194,13 @@ def setting(name: str, default: int) -> int:
 def prune(team_cache: Path, current: Path) -> list[Path]:
     # Keep the newest snapshots and every one used lately: an open session still reads its own.
     keep, days = setting("snapshots_keep", KEEP), setting("snapshots_days", DAYS)
-    snapshots = [p for p in team_cache.iterdir() if p.is_dir() and not p.name.startswith(".")]
-    stamp = lambda p: used(p).stat().st_mtime if used(p).exists() else p.stat().st_mtime
-    snapshots.sort(key=stamp, reverse=True)
+    found = {p: last_used(p) for p in team_cache.iterdir() if p.is_dir() and not p.name.startswith(".")}
+    times = {p: when for p, when in found.items() if when is not None}
+    snapshots = sorted(times, key=times.get, reverse=True)
     cutoff = time.time() - days * 86400
     removed = []
     for old in snapshots[keep:]:
-        if old != current and stamp(old) < cutoff:
+        if old != current and times[old] < cutoff:
             remove(old)
             used(old).unlink(missing_ok=True)
             removed.append(old)
